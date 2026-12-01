@@ -63,12 +63,6 @@ function getRoleConfig(utils, command, isGroup, threadData, commandName) {
 	}
 
 	return roleConfig;
-	// {
-	// 	onChat,
-	// 	onStart,
-	// 	onReaction,
-	// 	onReply
-	// }
 }
 
 function isBannedOrOnlyAdmin(userData, threadData, senderID, threadID, isGroup, commandName, message, lang) {
@@ -119,7 +113,6 @@ function isBannedOrOnlyAdmin(userData, threadData, senderID, threadID, isGroup, 
 	}
 	return false;
 }
-
 
 function createGetText2(langCode, pathCustomLang, prefix, command) {
 	const commandType = command.config.countDown ? "command" : "command event";
@@ -214,21 +207,16 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		*/
 		let isUserCallCommand = false;
 		async function onStart() {
-			// —————————————— CHECK USE BOT —————————————— //
 			if (!body)
 				return;
 			const usePrefix = body.startsWith(prefix);
-			// In no-prefix mode a bot admin may call a command by its bare name;
-			// ordinary chat is still filtered out by the command lookup below.
 			const noPrefixMode = !usePrefix && config.noprefix?.enable == true && role == 2;
 			if (!usePrefix && !noPrefixMode)
 				return;
 			const dateNow = Date.now();
 			const args = (usePrefix ? body.slice(prefix.length) : body).trim().split(/ +/);
-			// ————————————  CHECK HAS COMMAND ——————————— //
 			let commandName = args.shift().toLowerCase();
 			let command = GoatBot.commands.get(commandName) || GoatBot.commands.get(GoatBot.aliases.get(commandName));
-			// ———————— CHECK ALIASES SET BY GROUP ———————— //
 			const aliasesData = threadData.data.aliases || {};
 			for (const cmdName in aliasesData) {
 				if (aliasesData[cmdName].includes(commandName)) {
@@ -236,14 +224,10 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 					break;
 				}
 			}
-			// A no-prefix message only counts as a command when its first word is a
-			// real command name or alias; anything else is treated as plain chat.
 			if (noPrefixMode && !command)
 				return;
-			// ————————————— SET COMMAND NAME ————————————— //
 			if (command)
 				commandName = command.config.name;
-			// ——————— FUNCTION REMOVE COMMAND NAME ———————— //
 			function removeCommandNameFromBody(body_, prefix_, commandName_) {
 				if (arguments.length) {
 					if (typeof body_ != "string")
@@ -260,7 +244,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 					return body.replace(new RegExp(`^${effectivePrefix}(\\s+|)${commandName}`, "i"), "").trim();
 				}
 			}
-			// —————  CHECK BANNED OR ONLY ADMIN BOX  ————— //
 			if (isBannedOrOnlyAdmin(userData, threadData, senderID, threadID, isGroup, commandName, message, langCode))
 				return;
 			if (!command)
@@ -272,7 +255,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 					);
 				else
 					return true;
-			// ————————————— CHECK PERMISSION ———————————— //
 			const roleConfig = getRoleConfig(utils, command, isGroup, threadData, commandName);
 			const needRole = roleConfig.onStart;
 
@@ -287,7 +269,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 					return true;
 				}
 			}
-			// ———————————————— countDown ———————————————— //
 			if (!client.countDown[commandName])
 				client.countDown[commandName] = {};
 			const timestamps = client.countDown[commandName];
@@ -300,11 +281,9 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 				if (dateNow < expirationTime)
 					return await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "waitingForCommand", ((expirationTime - dateNow) / 1000).toString().slice(0, 3)));
 			}
-			// ——————————————— RUN COMMAND ——————————————— //
 			const time = getTime("DD/MM/YYYY HH:mm:ss");
 			isUserCallCommand = true;
 			try {
-				// analytics command call
 				(async () => {
 					const analytics = await globalData.get("analytics", "data", {});
 					if (!analytics[commandName])
@@ -331,7 +310,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 			}
 		}
 
-
 		/*
 		 +------------------------------------------------+
 		 |                    ON CHAT                     |
@@ -346,7 +324,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 					continue;
 				const commandName = command.config.name;
 
-				// —————————————— CHECK PERMISSION —————————————— //
 				const roleConfig = getRoleConfig(utils, command, isGroup, threadData, commandName);
 				const needRole = roleConfig.onChat;
 				if (needRole > role)
@@ -358,7 +335,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 				if (getType(command.onChat) == "Function") {
 					const defaultOnChat = command.onChat;
-					// convert to AsyncFunction
 					command.onChat = async function () {
 						return defaultOnChat(...arguments);
 					};
@@ -390,7 +366,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 			}
 		}
 
-
 		/*
 		 +------------------------------------------------+
 		 |                   ON ANY EVENT                 |
@@ -416,7 +391,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 				if (getType(command.onAnyEvent) == "Function") {
 					const defaultOnAnyEvent = command.onAnyEvent;
-					// convert to AsyncFunction
 					command.onAnyEvent = async function () {
 						return defaultOnAnyEvent(...arguments);
 					};
@@ -470,7 +444,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 				if (getType(command.onFirstChat) == "Function") {
 					const defaultOnFirstChat = command.onFirstChat;
-					// convert to AsyncFunction
 					command.onFirstChat = async function () {
 						return defaultOnFirstChat(...arguments);
 					};
@@ -502,8 +475,7 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 			}
 		}
 
-
-		/* 
+		/*
 		 +------------------------------------------------+
 		 |                    ON REPLY                    |
 		 +------------------------------------------------+
@@ -527,7 +499,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 				return log.err("onReply", `Command "${commandName}" not found`, Reply);
 			}
 
-			// —————————————— CHECK PERMISSION —————————————— //
 			const roleConfig = getRoleConfig(utils, command, isGroup, threadData, commandName);
 			const needRole = roleConfig.onReply;
 			if (needRole > role) {
@@ -566,22 +537,26 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 			}
 		}
 
-
 		/*
 		 +------------------------------------------------+
 		 |                   ON REACTION                  |
 		 +------------------------------------------------+
 		*/
 		async function onReaction() {
-			// unsendOnReaction: a bot admin reacting with an angry emoji removes the
-			// bot's own message that was reacted to.
+			// Angry emoji (😠, 😡) dile bot-er message unsend korbe
 			if (
-				config.unsendOnReaction?.enable == true
+				config.unsendOnReaction?.enable !== false
 				&& role == 2
 				&& UNSEND_REACTION_EMOJIS.includes(event.reaction)
-				&& global.GoatBot.sentMessageIDs?.has(String(messageID))
-			)
-				return message.unsend(messageID);
+			) {
+				try {
+					return await message.unsend(messageID);
+				}
+				catch (err) {
+					log.err("onReaction", `Failed to unsend message ${messageID}`, err);
+				}
+			}
+
 			const { onReaction } = GoatBot;
 			const Reaction = onReaction.get(messageID);
 			if (!Reaction)
@@ -598,21 +573,19 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 				return log.err("onReaction", `Command "${commandName}" not found`, Reaction);
 			}
 
-			// —————————————— CHECK PERMISSION —————————————— //
 			const roleConfig = getRoleConfig(utils, command, isGroup, threadData, commandName);
 			const needRole = roleConfig.onReaction;
 			if (needRole > role) {
 				if (!hideNotiMessage.needRoleToUseCmdOnReaction) {
 					if (needRole == 1)
-						return await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "onlyAdminToUseOnReaction", commandName));
+						return await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "onlyAdminToUseCmdOnReaction", commandName));
 					else if (needRole == 2)
-						return await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "onlyAdminBot2ToUseOnReaction", commandName));
+						return await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "onlyAdminBot2ToUseCmdOnReaction", commandName));
 				}
 				else {
 					return true;
 				}
 			}
-			// —————————————————————————————————————————————— //
 
 			const time = getTime("DD/MM/YYYY HH:mm:ss");
 			try {
@@ -637,7 +610,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 				await message.reply(utils.getText({ lang: langCode, head: "handlerEvents" }, "errorOccurred4", time, commandName, removeHomeDir(err.stack ? err.stack.split("\n").slice(0, 5).join("\n") : JSON.stringify(err, null, 2))));
 			}
 		}
-
 
 		/*
 		 +------------------------------------------------+
@@ -672,7 +644,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 			}
 		}
 
-
 		/*
 		 +------------------------------------------------+
 		 |                    ON EVENT                    |
@@ -696,7 +667,6 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 				if (getType(command.onEvent) == "Function") {
 					const defaultOnEvent = command.onEvent;
-					// convert to AsyncFunction
 					command.onEvent = async function () {
 						return defaultOnEvent(...arguments);
 					};
