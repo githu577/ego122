@@ -741,7 +741,19 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		 +------------------------------------------------+
 		*/
 		async function typ() {
-			// Your code here
+			try {
+				if (
+					event.type === "message" ||
+					event.type === "message_reply"
+				) {
+					if (typeof api.sendTypingIndicator === "function") {
+						await api.sendTypingIndicator(threadID);
+					}
+				}
+			}
+			catch (err) {
+				log.err("TYPING ERROR", err);
+			}
 		}
 
 		return {
