@@ -1,3 +1,4 @@
+
 const { existsSync, writeJsonSync, readJSONSync } = require("fs-extra");
 const moment = require("moment-timezone");
 const path = require("path");
@@ -34,7 +35,6 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 
 	switch (databaseType) {
 		case "mongodb": {
-			// delete keys '_id' and '__v' in all users
 			Users = (await userModel.find({}).lean()).map(user => _.omit(user, ["_id", "__v"]));
 			break;
 		}
@@ -49,11 +49,13 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 			break;
 		}
 	}
+
 	global.db.allUserData = Users;
 
 	async function save(userID, userData, mode, path) {
 		try {
 			let index = _.findIndex(global.db.allUserData, { userID });
+
 			if (index === -1 && mode === "update") {
 				try {
 					await create_(userID);
@@ -67,16 +69,16 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 				}
 			}
 
-
 			switch (mode) {
 				case "create": {
 					switch (databaseType) {
 						case "mongodb":
 						case "sqlite": {
 							let dataCreated = await userModel.create(userData);
-							dataCreated = databaseType === "mongodb" ?
-								_.omit(dataCreated._doc, ["_id", "__v"]) :
-								dataCreated.get({ plain: true });
+							dataCreated = databaseType === "mongodb"
+								? _.omit(dataCreated._doc, ["_id", "__v"])
+								: dataCreated.get({ plain: true });
+
 							global.db.allUserData.push(dataCreated);
 							return _.cloneDeep(dataCreated);
 						}
@@ -88,12 +90,12 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 							writeJsonSync(pathUsersData, global.db.allUserData, optionsWriteJSON);
 							return _.cloneDeep(userData);
 						}
-						default: {
+						default:
 							break;
-						}
 					}
 					break;
 				}
+
 				case "update": {
 					const oldUserData = global.db.allUserData[index];
 					const dataWillChange = {};
@@ -105,19 +107,23 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 							_.set(dataWillChange, p, userData[index]);
 						});
 					}
-					else
-						if (path && typeof path === "string" || Array.isArray(path)) {
-							const key = Array.isArray(path) ? path[0] : path.split(".")[0];
-							dataWillChange[key] = oldUserData[key];
-							_.set(dataWillChange, path, userData);
-						}
-						else
-							for (const key in userData)
-								dataWillChange[key] = userData[key];
+					else if (path && (typeof path === "string" || Array.isArray(path))) {
+						const key = Array.isArray(path) ? path[0] : path.split(".")[0];
+						dataWillChange[key] = oldUserData[key];
+						_.set(dataWillChange, path, userData);
+					}
+					else {
+						for (const key in userData)
+							dataWillChange[key] = userData[key];
+					}
 
 					switch (databaseType) {
 						case "mongodb": {
-							let dataUpdated = await userModel.findOneAndUpdate({ userID }, dataWillChange, { returnDocument: 'after' });
+							let dataUpdated = await userModel.findOneAndUpdate(
+								{ userID },
+								dataWillChange,
+								{ returnDocument: "after" }
+							);
 							dataUpdated = _.omit(dataUpdated._doc, ["_id", "__v"]);
 							global.db.allUserData[index] = dataUpdated;
 							return _.cloneDeep(dataUpdated);
@@ -140,9 +146,11 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 					}
 					break;
 				}
+
 				case "remove": {
-					if (index != -1) {
+					if (index !== -1) {
 						global.db.allUserData.splice(index, 1);
+
 						switch (databaseType) {
 							case "mongodb":
 								await userModel.deleteOne({ userID });
@@ -157,10 +165,10 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 					}
 					break;
 				}
-				default: {
+				default:
 					break;
-				}
 			}
+
 			return null;
 		}
 		catch (err) {
@@ -170,15 +178,13 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 
 	function getNameInDB(userID) {
 		const userData = global.db.allUserData.find(u => u.userID == userID);
-		if (userData)
-			return userData.name;
-		else
-			return null;
+		return userData ? userData.name : null;
 	}
 
 	async function getName(userID, checkData = true) {
 		if (userID === undefined || userID === null)
 			return null;
+
 		if (isNaN(userID)) {
 			throw new CustomError({
 				name: "INVALID_USER_ID",
@@ -190,7 +196,9 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 			return getNameInDB(userID);
 
 		try {
-			const userInfo = (await api.getUserInfo(String(userID)))[String(userID)];
+			const id = String(userID);
+			const result = await api.getUserInfo(id);
+			const userInfo = result && result[id];
 			return userInfo ? userInfo.name : getNameInDB(userID);
 		}
 		catch (error) {
@@ -198,18 +206,40 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		}
 	}
 
+	// Improved avatar URL fetching
 	async function getAvatarUrl(userID) {
-		if (isNaN(userID)) {
+		if (userID === undefined || userID === null || isNaN(userID)) {
 			throw new CustomError({
 				name: "INVALID_USER_ID",
 				message: `The first argument (userID) must be a number, not ${typeof userID}`
 			});
 		}
+
 		try {
-			const userInfo = (await api.getUserInfo(String(userID)))[String(userID)];
-			return (userInfo && userInfo.thumbSrc) || null;
+			const id = String(userID);
+			const result = await api.getUserInfo(id);
+			const userInfo = result && result[id];
+
+			if (!userInfo)
+				return null;
+
+			const avatarUrl =
+				userInfo.thumbSrc ||
+				userInfo.profileUrl ||
+				userInfo.photoUrl ||
+				userInfo.picture ||
+				null;
+
+			if (typeof avatarUrl !== "string")
+				return null;
+
+			if (!/^https?:\/\//i.test(avatarUrl))
+				return null;
+
+			return avatarUrl;
 		}
 		catch (err) {
+			console.error("[GET AVATAR ERROR]", err);
 			return null;
 		}
 	}
@@ -227,13 +257,16 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 						message: `User with id "${userID}" already exists in the data`
 					});
 				}
+
 				if (isNaN(userID)) {
 					throw new CustomError({
 						name: "INVALID_USER_ID",
 						message: `The first argument (userID) must be a number, not ${typeof userID}`
 					});
 				}
-				userInfo = userInfo || (await api.getUserInfo(userID))[userID];
+
+				userInfo = userInfo || (await api.getUserInfo(String(userID)))[String(userID)];
+
 				let userData = {
 					userID,
 					name: userInfo.name,
@@ -245,18 +278,24 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 					settings: {},
 					data: {}
 				};
+
 				userData = await save(userID, userData, "create");
 				resolve_(_.cloneDeep(userData));
 			}
 			catch (err) {
 				reject_(err);
 			}
-			creatingUserData.splice(creatingUserData.findIndex(u => u.userID == userID), 1);
+
+			const index = creatingUserData.findIndex(u => u.userID == userID);
+			if (index !== -1)
+				creatingUserData.splice(index, 1);
 		});
+
 		creatingUserData.push({
 			userID,
 			promise: queue
 		});
+
 		return queue;
 	}
 
@@ -270,31 +309,30 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		});
 	}
 
-
 	async function refreshInfo(userID, updateInfoUser) {
-		return new Promise(async function (resolve, reject) {
+		return new Promise(function (resolve, reject) {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
+
 					const infoUser = await get_(userID);
-					updateInfoUser = updateInfoUser || (await api.getUserInfo(userID))[userID];
+					updateInfoUser = updateInfoUser || (await api.getUserInfo(String(userID)))[String(userID)];
 
 					const newData = {
 						name: updateInfoUser.name,
 						vanity: updateInfoUser.vanity,
 						gender: updateInfoUser.gender
 					};
-					let userData = {
+
+					const userData = await save(userID, {
 						...infoUser,
 						...newData
-					};
+					}, "update");
 
-					userData = await save(userID, userData, "update");
 					resolve(_.cloneDeep(userData));
 				}
 				catch (err) {
@@ -310,26 +348,30 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 				try {
 					let dataReturn = _.cloneDeep(global.db.allUserData);
 
-					if (query)
+					if (query) {
 						if (typeof query !== "string")
 							throw new CustomError({
 								name: "INVALID_QUERY",
 								message: `The third argument (query) must be a string, not ${typeof query}`
 							});
-						else
-							dataReturn = dataReturn.map(uData => fakeGraphql(query, uData));
 
-					if (path)
+						dataReturn = dataReturn.map(uData => fakeGraphql(query, uData));
+					}
+
+					if (path) {
 						if (!["string", "object"].includes(typeof path))
 							throw new CustomError({
 								name: "INVALID_PATH",
 								message: `The first argument (path) must be a string or object, not ${typeof path}`
 							});
-						else
-							if (typeof path === "string")
-								return resolve(dataReturn.map(uData => _.get(uData, path, defaultValue)));
-							else
-								return resolve(dataReturn.map(uData => _.times(path.length, i => _.get(uData, path[i], defaultValue[i]))));
+
+						if (typeof path === "string")
+							return resolve(dataReturn.map(uData => _.get(uData, path, defaultValue)));
+
+						return resolve(dataReturn.map(uData =>
+							_.times(path.length, i => _.get(uData, path[i], defaultValue[i]))
+						));
+					}
 
 					return resolve(dataReturn);
 				}
@@ -341,41 +383,44 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 	}
 
 	async function get_(userID, path, defaultValue, query) {
-		if (isNaN(userID)) {
+		if (isNaN(userID))
 			throw new CustomError({
 				name: "INVALID_USER_ID",
 				message: `The first argument (userID) must be a number, not ${typeof userID}`
 			});
-		}
-		let userData;
 
+		let userData;
 		const index = global.db.allUserData.findIndex(u => u.userID == userID);
+
 		if (index === -1)
 			userData = await create_(userID);
 		else
 			userData = global.db.allUserData[index];
 
-		if (query)
+		if (query) {
 			if (typeof query !== "string")
 				throw new CustomError({
 					name: "INVALID_QUERY",
 					message: `The fourth argument (query) must be a string, not ${typeof query}`
 				});
 
-			else
-				userData = fakeGraphql(query, userData);
+			userData = fakeGraphql(query, userData);
+		}
 
-		if (path)
+		if (path) {
 			if (!["string", "array"].includes(typeof path))
 				throw new CustomError({
 					name: "INVALID_PATH",
 					message: `The second argument (path) must be a string or array, not ${typeof path}`
 				});
-			else
-				if (typeof path === "string")
-					return _.cloneDeep(_.get(userData, path, defaultValue));
-				else
-					return _.cloneDeep(_.times(path.length, i => _.get(userData, path[i], defaultValue[i])));
+
+			if (typeof path === "string")
+				return _.cloneDeep(_.get(userData, path, defaultValue));
+
+			return _.cloneDeep(_.times(path.length, i =>
+				_.get(userData, path[i], defaultValue[i])
+			));
+		}
 
 		return _.cloneDeep(userData);
 	}
@@ -394,28 +439,29 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		return new Promise((resolve, reject) => {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
 
-					if (!path && (typeof updateData != "object" || typeof updateData == "object" && Array.isArray(updateData)))
+					if (!path && (typeof updateData !== "object" || Array.isArray(updateData)))
 						throw new CustomError({
 							name: "INVALID_UPDATE_DATA",
 							message: `The second argument (updateData) must be an object, not ${typeof updateData}`
 						});
 
 					const userData = await save(userID, updateData, "update", path);
-					if (query)
+
+					if (query) {
 						if (typeof query !== "string")
 							throw new CustomError({
 								name: "INVALID_QUERY",
 								message: `The fourth argument (query) must be a string, not ${typeof query}`
 							});
-						else
-							return resolve(_.cloneDeep(fakeGraphql(query, userData)));
+
+						return resolve(_.cloneDeep(fakeGraphql(query, userData)));
+					}
 
 					return resolve(_.cloneDeep(userData));
 				}
@@ -427,28 +473,31 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 	}
 
 	async function deleteKey(userID, path, query) {
-		return new Promise(async function (resolve, reject) {
+		return new Promise(function (resolve, reject) {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not a ${typeof userID}`
 						});
-					}
+
 					if (typeof path !== "string")
 						throw new CustomError({
 							name: "INVALID_PATH",
 							message: `The second argument (path) must be a string, not a ${typeof path}`
 						});
+
 					const spitPath = path.split(".");
-					if (spitPath.length == 1)
+					if (spitPath.length === 1)
 						throw new CustomError({
 							name: "INVALID_PATH",
 							message: `Can't delete key "${path}" because it's a root key`
 						});
-					const parent = spitPath.slice(0, spitPath.length - 1).join(".");
+
+					const parent = spitPath.slice(0, -1).join(".");
 					const parentData = await get_(userID, parent);
+
 					if (!parentData)
 						throw new CustomError({
 							name: "INVALID_PATH",
@@ -457,14 +506,17 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 
 					_.unset(parentData, spitPath[spitPath.length - 1]);
 					const setData = await save(userID, parentData, "update", parent);
-					if (query)
+
+					if (query) {
 						if (typeof query !== "string")
 							throw new CustomError({
 								name: "INVALID_QUERY",
 								message: `The fourth argument (query) must be a string, not a ${typeof query}`
 							});
-						else
-							return resolve(_.cloneDeep(fakeGraphql(query, setData)));
+
+						return resolve(_.cloneDeep(fakeGraphql(query, setData)));
+					}
+
 					return resolve(_.cloneDeep(setData));
 				}
 				catch (err) {
@@ -478,14 +530,13 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		return new Promise((resolve, reject) => {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
-					const money = await get_(userID, "money");
-					resolve(money);
+
+					resolve(await get_(userID, "money"));
 				}
 				catch (err) {
 					reject(err);
@@ -498,33 +549,35 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		return new Promise((resolve, reject) => {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
-					if (isNaN(money)) {
+
+					if (isNaN(money))
 						throw new CustomError({
 							name: "INVALID_MONEY",
 							message: `The second argument (money) must be a number, not ${typeof money}`
 						});
-					}
+
 					if (!global.db.allUserData.some(u => u.userID == userID))
 						await create_(userID);
+
 					const currentMoney = await get_(userID, "money");
-					const newMoney = currentMoney + money;
-					const userData = await save(userID, newMoney, "update", "money");
-					if (query)
+					const userData = await save(userID, currentMoney + money, "update", "money");
+
+					if (query) {
 						if (typeof query !== "string")
 							throw new CustomError({
 								name: "INVALID_QUERY",
 								message: `The third argument (query) must be a string, not ${typeof query}`
 							});
-						else
-							return resolve(_.cloneDeep(fakeGraphql(query, userData)));
 
-					return resolve(_.cloneDeep(userData));
+						return resolve(_.cloneDeep(fakeGraphql(query, userData)));
+					}
+
+					resolve(_.cloneDeep(userData));
 				}
 				catch (err) {
 					reject(err);
@@ -537,32 +590,35 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		return new Promise((resolve, reject) => {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
-					if (isNaN(money)) {
+
+					if (isNaN(money))
 						throw new CustomError({
 							name: "INVALID_MONEY",
 							message: `The second argument (money) must be a number, not ${typeof money}`
 						});
-					}
+
 					if (!global.db.allUserData.some(u => u.userID == userID))
 						await create_(userID);
+
 					const currentMoney = await get_(userID, "money");
-					const newMoney = currentMoney - money;
-					const userData = await save(userID, newMoney, "update", "money");
-					if (query)
+					const userData = await save(userID, currentMoney - money, "update", "money");
+
+					if (query) {
 						if (typeof query !== "string")
 							throw new CustomError({
 								name: "INVALID_QUERY",
 								message: `The third argument (query) must be a string, not ${typeof query}`
 							});
-						else
-							return resolve(_.cloneDeep(fakeGraphql(query, userData)));
-					return resolve(_.cloneDeep(userData));
+
+						return resolve(_.cloneDeep(fakeGraphql(query, userData)));
+					}
+
+					resolve(_.cloneDeep(userData));
 				}
 				catch (err) {
 					reject(err);
@@ -575,14 +631,14 @@ module.exports = async function (databaseType, userModel, api, fakeGraphql) {
 		return new Promise((resolve, reject) => {
 			taskQueue.push(async function () {
 				try {
-					if (isNaN(userID)) {
+					if (isNaN(userID))
 						throw new CustomError({
 							name: "INVALID_USER_ID",
 							message: `The first argument (userID) must be a number, not ${typeof userID}`
 						});
-					}
+
 					await save(userID, { userID }, "remove");
-					return resolve(true);
+					resolve(true);
 				}
 				catch (err) {
 					reject(err);
