@@ -36,6 +36,16 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
 				case "message":
 				case "message_reply":
 				case "message_unsend":
+
+					// AUTO TYPING FOR GROUP MESSAGES
+					if (
+						(event.type === "message" || event.type === "message_reply") &&
+						event.isGroup === true &&
+						typ
+					) {
+						await typ();
+					}
+
 					if (onFirstChat) await onFirstChat();
 					if (onChat) await onChat();
 					if (onStart) await onStart();
