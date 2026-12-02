@@ -1,40 +1,39 @@
 module.exports = {
-	// You can customize the language here or directly in the command files
 	autoUpdateThreadInfo: {},
 	checkwarn: {
 		text: {
-			warn: "Member %1 has been warned 3 times before and has been banned from the chat box\n- Name: %1\n- Uid: %2\n- To unban, please use the \"%3warn unban <uid>\" command (with uid is the uid of the person you want to unban)",
-			needPermission: "Bot needs administrator permission to kick banned members"
+			warn: "🚫 %1 (%2) ʜᴀꜱ 3/3 ᴡᴀʀɴꜱ — ʙᴀɴɴᴇᴅ • ᴜɴʙᴀɴ: %3warn unban %2 • ᴇɢᴏ",
+			needPermission: "⚠️ ᴍᴀᴋᴇ ʙᴏᴛ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴ ᴛᴏ ᴋɪᴄᴋ • ᴇɢᴏ"
 		}
 	},
 	leave: {
 		text: {
-			session1: "morning",
-			session2: "noon",
-			session3: "afternoon",
-			session4: "evening",
-			leaveType1: "left the group",
-			leaveType2: "was kicked from the group"
+			session1: "ᴍᴏʀɴɪɴɢ",
+			session2: "ɴᴏᴏɴ",
+			session3: "ᴀꜰᴛᴇʀɴᴏᴏɴ",
+			session4: "ᴇᴠᴇɴɪɴɢ",
+			leaveType1: "ʟᴇꜰᴛ ᴛʜᴇ ɢʀᴏᴜᴘ",
+			leaveType2: "ᴡᴀꜱ ᴋɪᴄᴋᴇᴅ ꜰʀᴏᴍ ᴛʜᴇ ɢʀᴏᴜᴘ"
 		}
 	},
 	logsbot: {
 		text: {
-			title: "====== Bot logs ======",
-			added: "\n✅\nEvent: bot has been added to a new group\n- Added by: %1",
-			kicked: "\n❌\nEvent: bot has been kicked\n- Kicked by: %1",
-			footer: "\n- User ID: %1\n- Group: %2\n- Group ID: %3\n- Time: %4"
+			title: "═══ ʙᴏᴛ ʟᴏɢꜱ • ᴇɢᴏ ═══",
+			added: "✅ ᴀᴅᴅᴇᴅ ʙʏ %1",
+			kicked: "❌ ᴋɪᴄᴋᴇᴅ ʙʏ %1",
+			footer: " • ᴜɪᴅ: %1 • %2 (%3) • %4"
 		}
 	},
 	onEvent: {},
 	welcome: {
 		text: {
-			session1: "morning",
-			session2: "noon",
-			session3: "afternoon",
-			session4: "evening",
-			welcomeMessage: "Thank you for inviting me to the group!\nBot prefix: %1\nTo view the list of commands, please enter: %1help",
-			multiple1: "you",
-			multiple2: "you guys"
+			session1: "ᴍᴏʀɴɪɴɢ",
+			session2: "ɴᴏᴏɴ",
+			session3: "ᴀꜰᴛᴇʀɴᴏᴏɴ",
+			session4: "ᴇᴠᴇɴɪɴɢ",
+			welcomeMessage: "👋 ᴛʜᴀɴᴋꜱ ꜰᴏʀ ᴀᴅᴅɪɴɢ ᴍᴇ! • ᴘʀᴇꜰɪx: %1 • ᴄᴍᴅꜱ: %1help • ᴇɢᴏ",
+			multiple1: "ʏᴏᴜ",
+			multiple2: "ʏᴏᴜ ɢᴜʏꜱ"
 		}
 	}
 };
