@@ -742,13 +742,14 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		*/
 		async function typ() {
 			try {
+				// Only original group messages
 				if (
-					event.type === "message" ||
-					event.type === "message_reply"
-				) {
-					if (typeof api.sendTypingIndicator === "function") {
-						await api.sendTypingIndicator(threadID);
-					}
+					event.type !== "message" ||
+					event.isGroup !== true
+				) return;
+
+				if (typeof api.sendTypingIndicator === "function") {
+					await api.sendTypingIndicator(threadID);
 				}
 			}
 			catch (err) {
