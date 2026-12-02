@@ -1,3 +1,4 @@
+
 const createFuncMessage = global.utils.message;
 const handlerCheckDB = require("./handlerCheckData.js");
 
@@ -5,6 +6,24 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
 	const handlerEvents = require("./handlerEvents.js")(api, threadModel, userModel, dashBoardModel, globalModel, usersData, threadsData, dashBoardData, globalData);
 
 	return async function (event) {
+
+		// GROUP AUTO SEEN ONLY
+		if (
+			event.isGroup === true &&
+			["message", "message_reply"].includes(event.type) &&
+			event.threadID
+		) {
+			try {
+				api.markAsRead(event.threadID, function (err) {
+					if (err)
+						global.utils.log.err("GROUP AUTO SEEN", err);
+				});
+			}
+			catch (err) {
+				global.utils.log.err("GROUP AUTO SEEN", err);
+			}
+		}
+
 		// Check if the bot is in the inbox and anti inbox is enabled
 		if (
 			global.GoatBot.config.antiInbox == true &&
@@ -26,8 +45,8 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
 			typ, presence, read_receipt
 		} = handlerChat;
 
-
 		onAnyEvent();
+
 		switch (event.type) {
 			case "message":
 			case "message_reply":
@@ -53,13 +72,6 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
 			case "read_receipt":
 				read_receipt();
 				break;
-			// case "friend_request_received":
-			// { /* code block */ }
-			// break;
-
-			// case "friend_request_cancel"
-			// { /* code block */ }
-			// break;
 			default:
 				break;
 		}
