@@ -11,7 +11,7 @@
   },
   "antiInbox": false,
   "language": "en",
-  "nickNameBot": "ego",
+  "nickNameBot": "🎀♡—͞Sʜɪᴢᴜᴋꫝ⎯♡🦋くめ"",
   "prefix": "-",
   "enableTypingIndicator": true,
   "humanizer": {
@@ -143,7 +143,7 @@
     "updatePresence": true,
     "listenTyping": true,
     "logLevel": "error",
-    "selfListen": false,
+    "selfListen": true,
     "selfListenEvent": true,
     "autoMarkDelivery": false,
     "autoReconnect": true,
