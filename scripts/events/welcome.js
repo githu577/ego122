@@ -7,7 +7,7 @@ const { createCanvas, loadImage } = require("canvas");
 
 if (!global.temp.welcomeEvent) global.temp.welcomeEvent = {};
 
-const FONT = '"Segoe UI", Arial, sans-serif';
+const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
 const THEMES = {
     welcome: { a: "#00f0ff", b: "#ff2bd6", c: "#7b61ff" },
@@ -16,75 +16,184 @@ const THEMES = {
 
 function rgba(hex, alpha) {
     const h = hex.replace("#", "");
-    return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${alpha})`;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
 }
 
-function font(ctx, size, weight = "bold") {
+function ordinal(n) {
+    const s = ["th", "st", "nd", "rd"];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function setFont(ctx, size, weight = "bold") {
     ctx.font = `${weight} ${size}px ${FONT}`;
 }
 
-function fit(ctx, text, width, size) {
+function fitText(ctx, text, maxWidth, size, weight = "bold", minSize = 16) {
     text = String(text || "");
-    font(ctx, size);
-    while (ctx.measureText(text).width > width && size > 14) {
-        size--;
-        font(ctx, size);
+    let s = size;
+    setFont(ctx, s, weight);
+
+    while (ctx.measureText(text).width > maxWidth && s > minSize) {
+        s--;
+        setFont(ctx, s, weight);
     }
-    while (ctx.measureText(text).width > width && text.length > 3) {
-        text = text.slice(0, -1);
+
+    if (ctx.measureText(text).width > maxWidth) {
+        let t = text;
+        while (t.length > 1 && ctx.measureText(t + "...").width > maxWidth) {
+            t = t.slice(0, -1);
+        }
+        return t + "...";
     }
     return text;
 }
 
-function round(ctx, x, y, w, h, r) {
+function roundRectPath(ctx, x, y, w, h, r) {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
 }
 
-function glow(ctx, color, width = 3, blur = 20) {
+function hexPath(ctx, x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI / 3) * i - Math.PI / 6;
+        const px = x + r * Math.cos(ang);
+        const py = y + r * Math.sin(ang);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+}
+
+function shapePath(ctx, shape, x, y, r) {
+    if (shape === "hex") return hexPath(ctx, x, y, r);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+}
+
+function glowStroke(ctx, color, width, blur) {
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
     ctx.shadowColor = color;
     ctx.shadowBlur = blur;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.stroke();
     ctx.restore();
 }
 
-function text(ctx, value, x, y, color, size = 30) {
+function neonText(ctx, text, x, y, color, blur = 25, core = "#ffffff") {
     ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    font(ctx, size);
     ctx.shadowColor = color;
-    ctx.shadowBlur = 20;
+    ctx.shadowBlur = blur;
     ctx.fillStyle = color;
-    ctx.fillText(value, x, y);
+    ctx.fillText(text, x, y);
+    ctx.fillText(text, x, y);
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(value, x, y);
+    ctx.fillStyle = core;
+    ctx.fillText(text, x, y);
     ctx.restore();
 }
 
-function background(ctx, w, h, t) {
+/* ========== IMAGE SYSTEM ========== */
+
+async function fetchImage(url) {
+    if (!url || typeof url !== "string") return null;
+
+    try {
+        const res = await axios.get(url, {
+            responseType: "arraybuffer",
+            timeout: 20000,
+            maxRedirects: 5,
+            headers: {
+                "User-Agent": "Mozilla/5.0",
+                "Accept": "image/*,*/*"
+            }
+        });
+
+        const buffer = Buffer.from(res.data);
+        if (!buffer.length) return null;
+
+        return await loadImage(buffer);
+    } catch (error) {
+        console.error("[WELCOME IMAGE ERROR]", error.message);
+        return null;
+    }
+}
+
+async function getAvatarImage(api, usersData, userID) {
+    if (!userID) return null;
+
+    const id = String(userID);
+    const urls = [];
+
+    // Method 1: Promise-style getUserInfo
+    try {
+        if (api && typeof api.getUserInfo === "function") {
+            const info = await api.getUserInfo(id);
+            const user = info && info[id];
+
+            if (user) {
+                if (user.thumbSrc) urls.push(user.thumbSrc);
+                if (user.profileUrl) urls.push(user.profileUrl);
+            }
+        }
+    } catch (error) {
+        console.error("[AVATAR API ERROR]", error.message);
+    }
+
+    // Method 2: usersData avatar URL
+    try {
+        if (usersData && typeof usersData.getAvatarUrl === "function") {
+            const url = await usersData.getAvatarUrl(id);
+            if (url) urls.push(url);
+        }
+    } catch (error) {
+        console.error("[AVATAR DATA ERROR]", error.message);
+    }
+
+    // Try every available URL
+    for (const url of [...new Set(urls)]) {
+        const image = await fetchImage(url);
+        if (image) return image;
+    }
+
+    console.error("[AVATAR NOT FOUND]", id);
+    return null;
+}
+
+/* ========== BACKGROUND ========== */
+
+function drawBackground(ctx, w, h, t) {
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, "#050510");
-    g.addColorStop(0.5, "#11102a");
-    g.addColorStop(1, "#030309");
+    g.addColorStop(0, "#06060f");
+    g.addColorStop(0.5, "#0c0a1f");
+    g.addColorStop(1, "#04040a");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    for (const [x, y, color] of [
-        [0, 0, t.a], [w, h, t.b], [w, 0, t.c], [0, h, t.a]
-    ]) {
-        const rg = ctx.createRadialGradient(x, y, 0, x, y, 650);
-        rg.addColorStop(0, rgba(color, 0.3));
+    const glow = (x, y, r, color) => {
+        const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, rgba(color, 0.32));
         rg.addColorStop(1, rgba(color, 0));
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, w, h);
-    }
+    };
 
-    ctx.strokeStyle = "rgba(255,255,255,0.035)";
+    glow(0, 0, 750, t.a);
+    glow(w, h, 850, t.b);
+    glow(w, 0, 550, t.b);
+    glow(0, h, 550, t.a);
+
+    ctx.strokeStyle = rgba(t.a, 0.05);
     ctx.lineWidth = 1;
 
     for (let x = 0; x < w; x += 50) {
@@ -101,43 +210,129 @@ function background(ctx, w, h, t) {
         ctx.stroke();
     }
 
-    for (let i = 0; i < 90; i++) {
-        ctx.fillStyle = rgba(Math.random() > 0.5 ? t.a : t.b, 0.5);
+    for (let i = 0; i < 110; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = Math.random() * 2 + 0.5;
+
+        ctx.fillStyle = rgba(
+            Math.random() > 0.5 ? t.a : t.b,
+            Math.random() * 0.5 + 0.1
+        );
+
         ctx.beginPath();
-        ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 2 + 1, 0, Math.PI * 2);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
     }
 }
 
-function frame(ctx, w, h, t) {
-    round(ctx, 30, 30, w - 60, h - 60, 25);
-    glow(ctx, t.a, 4, 25);
+function drawFrame(ctx, w, h, t) {
+    roundRectPath(ctx, 30, 30, w - 60, h - 60, 24);
+    glowStroke(ctx, t.a, 4, 30);
 
-    round(ctx, 50, 50, w - 100, h - 100, 18);
-    ctx.strokeStyle = rgba(t.b, 0.5);
+    roundRectPath(ctx, 48, 48, w - 96, h - 96, 16);
+    ctx.strokeStyle = rgba(t.b, 0.45);
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    const o = 66;
+    const L = 80;
+    const corners = [
+        [o, o, 1, 1],
+        [w - o, o, -1, 1],
+        [o, h - o, 1, -1],
+        [w - o, h - o, -1, -1]
+    ];
+
+    for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * L);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * L, cy);
+        glowStroke(ctx, t.b, 5, 25);
+    }
 }
 
-function avatar(ctx, img, x, y, r, color) {
+function drawDivider(ctx, x1, x2, y, t) {
+    const g = ctx.createLinearGradient(x1, 0, x2, 0);
+    g.addColorStop(0, rgba(t.a, 0));
+    g.addColorStop(0.25, t.a);
+    g.addColorStop(0.75, t.b);
+    g.addColorStop(1, rgba(t.b, 0));
+
     ctx.save();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = t.a;
+    ctx.shadowBlur = 15;
     ctx.beginPath();
-    ctx.arc(x, y, r + 13, 0, Math.PI * 2);
-    glow(ctx, color, 5, 25);
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+
+    const cx = (x1 + x2) / 2;
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = t.b;
+    ctx.shadowBlur = 20;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.moveTo(cx, y - 9);
+    ctx.lineTo(cx + 9, y);
+    ctx.lineTo(cx, y + 9);
+    ctx.lineTo(cx - 9, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+/* ========== AVATAR DRAWING ========== */
+
+function drawAvatar(ctx, img, x, y, r, shape, colorA, colorB) {
+    ctx.save();
+    shapePath(ctx, shape, x, y, r + 28);
+    glowStroke(ctx, colorB, 3, 25);
+
+    shapePath(ctx, shape, x, y, r + 13);
+    glowStroke(ctx, colorA, 6, 35);
+    ctx.restore();
+
+    ctx.save();
+    shapePath(ctx, shape, x, y, r);
     ctx.clip();
 
-    if (img) {
-        const s = Math.max(r * 2 / img.width, r * 2 / img.height);
+    if (img && img.width && img.height) {
+        const s = Math.max((2 * r) / img.width, (2 * r) / img.height);
         const iw = img.width * s;
         const ih = img.height * s;
         ctx.drawImage(img, x - iw / 2, y - ih / 2, iw, ih);
     } else {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, rgba(color, 0.6));
-        g.addColorStop(1, "#090918");
-        ctx.fillStyle = g;
+        const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, rgba(colorA, 0.6));
+        rg.addColorStop(1, "#0a0a18");
+        ctx.fillStyle = rg;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
+    ctx.restore();
+
+    shapePath(ctx, shape, x, y, r);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+}
+
+function drawMiniAvatar(ctx, img, x, y, r, color) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (img && img.width && img.height) {
+        const s = Math.max((2 * r) / img.width, (2 * r) / img.height);
+        const iw = img.width * s;
+        const ih = img.height * s;
+        ctx.drawImage(img, x - iw / 2, y - ih / 2, iw, ih);
+    } else {
+        ctx.fillStyle = rgba(color, 0.4);
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
@@ -146,149 +341,119 @@ function avatar(ctx, img, x, y, r, color) {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+    glowStroke(ctx, color, 3, 14);
 }
 
-function infoBox(ctx, x, y, w, label, value, color) {
-    round(ctx, x, y, w, 100, 14);
-    ctx.fillStyle = "rgba(10,10,28,0.9)";
+/* ========== INFO BOX ========== */
+
+function drawInfoBox(ctx, x, y, w, h, label, value, color, avatar) {
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, 14);
+    ctx.fillStyle = "rgba(12,12,28,0.85)";
     ctx.fill();
-    glow(ctx, color, 2, 12);
+    glowStroke(ctx, color, 2.5, 14);
+
+    roundRectPath(ctx, x + 14, y + 18, 6, h - 36, 3);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
 
     ctx.textAlign = "left";
-    font(ctx, 18);
-    ctx.fillStyle = "#999999";
-    ctx.fillText(label, x + 25, y + 32);
+    ctx.textBaseline = "alphabetic";
+    setFont(ctx, 18);
+    ctx.fillStyle = rgba("#ffffff", 0.55);
+    ctx.fillText(label, x + 38, y + 32);
 
-    font(ctx, 30);
+    let maxW = w - 38 - 24;
+    if (avatar) maxW -= 80;
+
+    const text = fitText(ctx, value, maxW, h >= 100 ? 34 : 30);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(fit(ctx, value, w - 45, 30), x + 25, y + 76);
-}
+    ctx.fillText(text, x + 38, y + h - 20);
 
-function ordinal(n) {
-    const v = n % 100;
-    return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th");
-}
-
-/* ========== FIXED IMAGE SYSTEM ========== */
-
-async function fetchImage(url) {
-    if (!url || typeof url !== "string") return null;
-
-    try {
-        const response = await axios.get(url, {
-            responseType: "arraybuffer",
-            headers: {
-                "User-Agent": "Mozilla/5.0",
-                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-            },
-            timeout: 25000,
-            maxRedirects: 5,
-            validateStatus: status => status >= 200 && status < 300
-        });
-
-        const buffer = Buffer.from(response.data);
-
-        if (!buffer.length) return null;
-
-        return await loadImage(buffer);
-    } catch (error) {
-        console.error("[WELCOME IMAGE ERROR]", error.message);
-        return null;
+    if (avatar) {
+        drawMiniAvatar(ctx, avatar.img, x + w - 58, y + h / 2, 30, color);
     }
 }
 
-async function getAvatarImage(api, usersData, userID) {
-    if (!userID) return null;
+function drawBanner(ctx, cx, cy, text, color, maxW) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-    const urls = [];
+    const fitted = fitText(ctx, text, maxW - 90, 32);
+    const tw = ctx.measureText(fitted).width;
+    const w = tw + 90;
+    const h = 58;
 
-    // First: GoatBot database
-    try {
-        const url = await usersData.getAvatarUrl(userID);
-        if (url) urls.push(url);
-    } catch (error) {
-        console.error("[WELCOME DATABASE AVATAR]", error.message);
-    }
+    ctx.save();
+    roundRectPath(ctx, cx - w / 2, cy - h / 2, w, h, h / 2);
+    ctx.fillStyle = "rgba(10,10,26,0.9)";
+    ctx.fill();
+    glowStroke(ctx, color, 3, 20);
+    ctx.restore();
 
-    // Second: Fresh Facebook profile URL
-    try {
-        const info = await new Promise(resolve => {
-            let finished = false;
-
-            const done = data => {
-                if (finished) return;
-                finished = true;
-                resolve(data);
-            };
-
-            try {
-                api.getUserInfo(userID, (err, data) => {
-                    done(err ? null : data);
-                });
-            } catch (error) {
-                done(null);
-            }
-
-            setTimeout(() => done(null), 10000);
-        });
-
-        const user = info && (info[userID] || info);
-
-        if (user) {
-            if (user.thumbSrc) urls.push(user.thumbSrc);
-            if (user.profileUrl) urls.push(user.profileUrl);
-        }
-    } catch (error) {
-        console.error("[WELCOME FACEBOOK AVATAR]", error.message);
-    }
-
-    // Third: Facebook fallback
-    urls.push(
-        `https://graph.facebook.com/${userID}/picture?type=large&redirect=true`
-    );
-
-    for (const url of [...new Set(urls.filter(Boolean))]) {
-        const image = await fetchImage(url);
-        if (image) return image;
-    }
-
-    console.error("[WELCOME] Avatar unavailable:", userID);
-    return null;
+    neonText(ctx, fitted, cx, cy + 2, color, 15);
 }
 
 /* ========== WELCOME CARD ========== */
 
 async function createWelcomeCard(d) {
-    const W = 1600, H = 900;
+    const W = 1600;
+    const H = 900;
     const t = THEMES.welcome;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext("2d");
 
-    background(ctx, W, H, t);
-    frame(ctx, W, H, t);
+    drawBackground(ctx, W, H, t);
+    drawFrame(ctx, W, H, t);
 
-    text(ctx, "WELCOME", 800, 120, t.a, 100);
-    text(ctx, fit(ctx, "TO " + d.groupName.toUpperCase(), 1100, 42), 800, 195, t.b, 42);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 100);
+    neonText(ctx, "WELCOME", W / 2, 120, t.a, 45);
 
-    avatar(ctx, d.groupImg, 290, 430, 125, t.a);
-    text(ctx, fit(ctx, d.groupName, 420, 36), 290, 620, t.a, 36);
+    const sub = fitText(ctx, "TO  " + d.groupName.toUpperCase(), 1100, 42);
+    neonText(ctx, sub, W / 2, 190, t.b, 28);
+    drawDivider(ctx, 160, W - 160, 236, t);
 
-    avatar(ctx, d.userImg, 1310, 425, 150, t.b);
-    text(ctx, fit(ctx, d.userName, 450, 44), 1310, 635, t.b, 44);
+    drawAvatar(ctx, d.groupImg, 290, 425, 125, "hex", t.a, t.b);
 
-    round(ctx, 1110, 690, 400, 65, 30);
-    ctx.fillStyle = "rgba(10,10,25,0.9)";
-    ctx.fill();
-    glow(ctx, t.a, 3, 20);
-    text(ctx, `${ordinal(d.memberCount)} MEMBER`, 1310, 723, t.a, 28);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const gName = fitText(ctx, d.groupName, 420, 36);
+    neonText(ctx, gName, 290, 625, t.a, 18);
 
-    infoBox(ctx, 520, 285, 560, "TOTAL MEMBERS", String(d.memberCount), t.a);
-    infoBox(ctx, 520, 400, 560, "ADDED BY", d.adderName, t.b);
-    infoBox(ctx, 520, 515, 560, "JOINED ON", `${d.dateStr} | ${d.timeStr}`, t.c);
+    setFont(ctx, 20, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.5);
+    ctx.fillText("GROUP", 290, 667);
 
-    text(ctx, "Created By Hamim Developer", 800, 835, "#ffffff", 22);
+    drawAvatar(ctx, d.userImg, 1310, 425, 150, "circle", t.b, t.a);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const uName = fitText(ctx, d.userName, 460, 46);
+    neonText(ctx, uName, 1310, 650, t.b, 20);
+
+    drawBanner(ctx, 1310, 725, `${ordinal(d.memberCount)} MEMBER`, t.a, 460);
+
+    drawInfoBox(ctx, 520, 285, 560, 100, "TOTAL MEMBERS", String(d.memberCount), t.a);
+    drawInfoBox(ctx, 520, 400, 560, 100, "ADDED BY", d.adderName, t.b, { img: d.adderImg });
+    drawInfoBox(ctx, 520, 515, 560, 100, "JOINED ON", `${d.dateStr}  |  ${d.timeStr}`, t.c);
+
+    drawDivider(ctx, 160, W - 160, 788, t);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 22, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.55);
+    ctx.fillText("Created By xalman", W / 2, 828);
 
     return canvas.toBuffer("image/png");
 }
@@ -296,41 +461,79 @@ async function createWelcomeCard(d) {
 /* ========== BOT CARD ========== */
 
 async function createBotCard(d) {
-    const W = 1600, H = 900;
+    const W = 1600;
+    const H = 900;
     const t = THEMES.bot;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext("2d");
 
-    background(ctx, W, H, t);
-    frame(ctx, W, H, t);
+    drawBackground(ctx, W, H, t);
+    drawFrame(ctx, W, H, t);
 
-    text(ctx, "THANKS FOR INVITING ME", 800, 120, t.a, 75);
-    text(ctx, `I AM ${d.botName.toUpperCase()}`, 800, 195, t.b, 40);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 80);
+    neonText(ctx, "THANKS FOR INVITING ME", W / 2, 115, t.a, 40);
 
-    avatar(ctx, d.groupImg, 280, 400, 110, t.a);
-    text(ctx, fit(ctx, d.groupName, 400, 34), 280, 570, t.a, 34);
-    text(ctx, "GROUP", 280, 615, "#ffffff", 20);
+    const sub = fitText(ctx, `I AM ${d.botName.toUpperCase()}`, 900, 40);
+    neonText(ctx, sub, W / 2, 185, t.b, 26);
+    drawDivider(ctx, 160, W - 160, 230, t);
 
-    avatar(ctx, d.botImg, 800, 400, 140, t.b);
-    text(ctx, fit(ctx, d.botName, 440, 44), 800, 590, t.b, 44);
-    text(ctx, "BOT", 800, 630, "#ffffff", 20);
+    drawAvatar(ctx, d.groupImg, 280, 395, 110, "hex", t.a, t.b);
 
-    avatar(ctx, d.adderImg, 1320, 400, 110, t.a);
-    text(ctx, fit(ctx, d.adderName, 400, 34), 1320, 570, t.a, 34);
-    text(ctx, "ADDED BY", 1320, 615, "#ffffff", 20);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const gName = fitText(ctx, d.groupName, 400, 34);
+    neonText(ctx, gName, 280, 575, t.a, 16);
 
-    infoBox(ctx, 110, 670, 320, "TOTAL MEMBERS", String(d.memberCount), t.a);
-    infoBox(ctx, 460, 670, 320, "ADMINS", String(d.adminCount), t.b);
-    infoBox(ctx, 810, 670, 320, "PREFIX", d.prefix, t.c);
-    infoBox(ctx, 1160, 670, 320, "ADDED ON", d.dateStr, t.a);
+    setFont(ctx, 20, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.5);
+    ctx.fillText("GROUP", 280, 612);
 
-    text(ctx, `TYPE [ ${d.prefix}help ] TO SEE MY MENU`, 800, 820, t.b, 28);
-    text(ctx, "Created By Hamim Developer", 800, 865, "#ffffff", 18);
+    drawAvatar(ctx, d.botImg, 800, 395, 140, "circle", t.b, t.a);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const bName = fitText(ctx, d.botName, 440, 44);
+    neonText(ctx, bName, 800, 590, t.b, 20);
+
+    setFont(ctx, 20, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.5);
+    ctx.fillText("BOT", 800, 627);
+
+    drawAvatar(ctx, d.adderImg, 1320, 395, 110, "hex", t.a, t.b);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const aName = fitText(ctx, d.adderName, 400, 34);
+    neonText(ctx, aName, 1320, 575, t.a, 16);
+
+    setFont(ctx, 20, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.5);
+    ctx.fillText("ADDED BY", 1320, 612);
+
+    const bw = 322;
+    const gap = 30;
+    const bx = 110;
+    const by = 655;
+
+    drawInfoBox(ctx, bx, by, bw, 90, "TOTAL MEMBERS", String(d.memberCount), t.a);
+    drawInfoBox(ctx, bx + (bw + gap), by, bw, 90, "ADMINS", String(d.adminCount), t.b);
+    drawInfoBox(ctx, bx + (bw + gap) * 2, by, bw, 90, "PREFIX", `[ ${d.prefix} ]`, t.c);
+    drawInfoBox(ctx, bx + (bw + gap) * 3, by, bw, 90, "ADDED ON", d.dateStr, t.a);
+
+    drawBanner(ctx, W / 2, 790, `TYPE  [ ${d.prefix}help ]  TO SEE MY MENU`, t.b, 1000);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    setFont(ctx, 18, "normal");
+    ctx.fillStyle = rgba("#ffffff", 0.5);
+    ctx.fillText("Created By xalman", W / 2, 836);
 
     return canvas.toBuffer("image/png");
 }
 
-/* ========== GROUP INFORMATION ========== */
+/* ========== GROUP INFO ========== */
 
 async function getGroupInfo(api, threadID, threadData) {
     let info = null;
@@ -341,60 +544,60 @@ async function getGroupInfo(api, threadID, threadData) {
         console.error("[WELCOME GROUP INFO]", error.message);
     }
 
-    const members = threadData && threadData.members;
-    const memberArray = Array.isArray(members)
-        ? members
-        : Object.values(members || {});
+    const fallbackCount = () => {
+        const m = threadData && threadData.members;
+        if (!m) return 1;
+
+        const arr = Array.isArray(m) ? m : Object.values(m);
+        return arr.filter(x => x && x.inGroup !== false).length || 1;
+    };
 
     return {
         name: (info && (info.threadName || info.name)) ||
-            (threadData && threadData.threadName) || "Our Group",
+            (threadData && threadData.threadName) || "this group",
 
         memberCount: (info && info.participantIDs && info.participantIDs.length) ||
-            memberArray.filter(x => x && x.inGroup !== false).length || 1,
+            fallbackCount(),
 
         adminCount: (info && info.adminIDs && info.adminIDs.length) ||
             (threadData && threadData.adminIDs && threadData.adminIDs.length) || 0,
 
         image: (info && info.imageSrc) ||
             (threadData && threadData.imageSrc) ||
-            null
+            `https://graph.facebook.com/${threadID}/picture?width=720&height=720`
     };
 }
 
-/* ========== SEND IMAGE ========== */
+/* ========== SEND CARD ========== */
 
 async function sendCard(message, buffer, body, mentions) {
     const dir = path.join(__dirname, "..", "cache");
     await fs.ensureDir(dir);
 
     const filePath = path.join(dir, `welcome_${Date.now()}.png`);
-
     await fs.writeFile(filePath, buffer);
 
-    try {
-        const payload = {
-            attachment: fs.createReadStream(filePath)
-        };
+    const payload = {
+        attachment: fs.createReadStream(filePath)
+    };
 
-        if (body) payload.body = body;
-        if (mentions && mentions.length) payload.mentions = mentions;
+    if (body) payload.body = body;
+    if (mentions) payload.mentions = mentions;
 
-        await message.send(payload);
-    } finally {
-        setTimeout(() => {
-            fs.remove(filePath).catch(() => {});
-        }, 15000);
-    }
+    await message.send(payload);
+
+    setTimeout(() => {
+        fs.remove(filePath).catch(() => {});
+    }, 10000);
 }
 
-/* ========== MAIN EVENT ========== */
+/* ========== MODULE ========== */
 
 module.exports = {
     config: {
         name: "welcome",
-        version: "7.0",
-        author: "Hamim Developer",
+        version: "6.1",
+        author: "xalman",
         category: "events"
     },
 
@@ -406,77 +609,64 @@ module.exports = {
             session4: "evening",
 
             welcomeMessage:
-                "╔═════════════════╗\n" +
-                "       📥 INVITATION ACCEPTED\n" +
-                "╚═════════════════╝\n" +
-                "━━━━━━━━━━━━━━━━━━\n" +
-                "✨ PREFIX: [ %1 ]\n" +
-                "📖 TYPE [ %1help ] TO SEE MY MENU\n\n" +
-                "『 THANK YOU FOR ADDING ME! 』",
+                "╔═════════════════╗\n       📥 ɪɴᴠɪᴛᴀᴛɪᴏɴ ᴀᴄᴄᴇᴘᴛᴇᴅ\n╚═════════════════╝\n━━━━━━━━━━━━━━━━━━\n✨ ᴘʀᴇꜰɪx: [ %1 ]\n📖 ᴛʏᴘᴇ [ %1ʜᴇʟᴘ ] ᴛᴏ ꜱᴇᴇ ᴍʏ ᴍᴇɴᴜ\n\n『 ᴛʜᴀɴᴋ ʏᴏᴜ ꜰᴏʀ ᴀᴅᴅɪɴɢ ᴍᴇ! 』",
 
-            multiple1: "NEW SOUL",
-            multiple2: "NEW SOULS",
+            multiple1: "ɴᴇᴡ ꜱᴏᴜʟ",
+            multiple2: "ɴᴇᴡ ꜱᴏᴜʟꜱ",
 
             defaultWelcomeMessage:
-                "『 WELCOME TO THE NIGHTMARE 』\n" +
-                "━━━━━━━━━━━━━━━━━━\n" +
-                "👋 HELLO, {userNameTag}!\n" +
-                "🏘️ WELCOME TO: {boxName}\n" +
-                "🕒 HAVE A GOOD {session}\n\n" +
-                "[ 📝 NOTE: PLEASE READ THE GROUP RULES CAREFULLY ]"
+                "『 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ɴɪɢʜᴛᴍᴀʀᴇ 』\n━━━━━━━━━━━━━━━━━━\n👋 ʜᴇʟʟᴏ, {userNameTag}!\n🏘️ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ: {boxName}\n🕒 ʜᴀᴠᴇ ᴀ ɢᴏᴏᴅ {session}\n\n[ 📝 ɴᴏᴛᴇ: ᴘʟᴇᴀꜱᴇ ʀᴇᴀᴅ ᴛʜᴇ ɢʀᴏᴜᴘ ʀᴜʟᴇꜱ ᴄᴀʀᴇꜰᴜʟʟʏ ]"
         }
     },
 
-    onStart: async ({
-        threadsData,
-        message,
-        event,
-        api,
-        getLang,
-        usersData
-    }) => {
+    onStart: async ({ threadsData, message, event, api, getLang, usersData }) => {
         if (event.logMessageType !== "log:subscribe") return;
 
-        const addedParticipants =
-            event.logMessageData &&
-            event.logMessageData.addedParticipants;
-
-        if (!Array.isArray(addedParticipants) || !addedParticipants.length) return;
-
-        const threadID = event.threadID;
         const hours = Number(getTime("HH"));
-        const botID = api.getCurrentUserID();
+        const { threadID } = event;
+        const { nickNameBot } = global.GoatBot.config;
         const prefix = global.utils.getPrefix(threadID);
-        const nickNameBot = global.GoatBot.config.nickNameBot;
+        const dataAddedParticipants = event.logMessageData.addedParticipants || [];
+        const botID = api.getCurrentUserID();
 
-        // BOT ADDED TO GROUP
-        if (addedParticipants.some(item => String(item.userFbId) === String(botID))) {
-            try {
-                if (nickNameBot) {
+        if (dataAddedParticipants.some(item => String(item.userFbId) === String(botID))) {
+            if (nickNameBot) {
+                try {
                     api.changeNickname(nickNameBot, threadID, botID);
+                } catch (error) {
+                    console.error("[WELCOME NICKNAME ERROR]", error.message);
                 }
+            }
 
+            try {
                 const threadData = await threadsData.get(threadID);
                 const group = await getGroupInfo(api, threadID, threadData);
-
                 const adderID = event.author;
 
-                const [botImg, adderImg, groupImg, adderNameRaw, botNameRaw] =
-                    await Promise.all([
-                        getAvatarImage(api, usersData, botID),
-                        getAvatarImage(api, usersData, adderID),
-                        fetchImage(group.image),
-                        usersData.getName(adderID).catch(() => null),
-                        usersData.getName(botID).catch(() => null)
-                    ]);
+                const [botImg, adderImg, groupImg] = await Promise.all([
+                    getAvatarImage(api, usersData, botID),
+                    getAvatarImage(api, usersData, adderID),
+                    fetchImage(group.image)
+                ]);
+
+                let adderNameRaw = "Unknown";
+                let botNameRaw = "BOT";
+
+                try {
+                    adderNameRaw = await usersData.getName(adderID) || "Unknown";
+                } catch (error) {}
+
+                try {
+                    botNameRaw = await usersData.getName(botID) || "BOT";
+                } catch (error) {}
 
                 const buffer = await createBotCard({
                     botImg,
-                    adderImg,
                     groupImg,
-                    botName: nickNameBot || botNameRaw || "BOT",
+                    adderImg,
+                    botName: nickNameBot || botNameRaw,
                     groupName: group.name,
-                    adderName: adderNameRaw || "Unknown",
+                    adderName: adderNameRaw,
                     memberCount: group.memberCount,
                     adminCount: group.adminCount,
                     prefix,
@@ -485,12 +675,11 @@ module.exports = {
 
                 return await sendCard(message, buffer);
             } catch (error) {
-                console.error("[WELCOME BOT CARD ERROR]", error);
+                console.error("[WELCOME] Bot card error:", error);
                 return message.send(getLang("welcomeMessage", prefix));
             }
         }
 
-        // MEMBER WELCOME
         if (!global.temp.welcomeEvent[threadID]) {
             global.temp.welcomeEvent[threadID] = {
                 joinTimeout: null,
@@ -498,52 +687,52 @@ module.exports = {
             };
         }
 
-        const welcomeData = global.temp.welcomeEvent[threadID];
+        global.temp.welcomeEvent[threadID].dataAddedParticipants.push(
+            ...dataAddedParticipants
+        );
 
-        welcomeData.dataAddedParticipants.push(...addedParticipants);
+        clearTimeout(global.temp.welcomeEvent[threadID].joinTimeout);
 
-        clearTimeout(welcomeData.joinTimeout);
-
-        welcomeData.joinTimeout = setTimeout(async () => {
+        global.temp.welcomeEvent[threadID].joinTimeout = setTimeout(async function () {
             try {
                 const threadData = await threadsData.get(threadID);
 
-                if (
-                    threadData.settings &&
-                    threadData.settings.sendWelcomeMessage === false
-                ) {
+                if (threadData.settings.sendWelcomeMessage == false) {
                     delete global.temp.welcomeEvent[threadID];
                     return;
                 }
 
-                const participants = welcomeData.dataAddedParticipants;
-                const banned = (threadData.data && threadData.data.banned_ban) || [];
+                const addedParticipants =
+                    global.temp.welcomeEvent[threadID].dataAddedParticipants;
 
-                const validUsers = participants.filter(user =>
-                    !banned.some(item => String(item.id) === String(user.userFbId))
-                );
+                const dataBanned = threadData.data.banned_ban || [];
+                const userName = [];
+                const mentions = [];
 
-                if (!validUsers.length) {
+                for (const user of addedParticipants) {
+                    if (dataBanned.some(item => item.id == user.userFbId)) continue;
+
+                    userName.push(user.fullName);
+                    mentions.push({
+                        tag: user.fullName,
+                        id: user.userFbId
+                    });
+                }
+
+                if (userName.length === 0) {
                     delete global.temp.welcomeEvent[threadID];
                     return;
                 }
-
-                const names = validUsers.map(user => user.fullName || "New Member");
-                const mentions = validUsers.map(user => ({
-                    tag: user.fullName || "New Member",
-                    id: user.userFbId
-                }));
 
                 const group = await getGroupInfo(api, threadID, threadData);
+                const threadName = group.name;
 
-                let welcomeMessage =
-                    (threadData.data && threadData.data.welcomeMessage) ||
-                    getLang("defaultWelcomeMessage");
+                let { welcomeMessage = getLang("defaultWelcomeMessage") } = threadData.data;
 
                 welcomeMessage = welcomeMessage
-                    .replace(/\{userNameTag\}|\{userName\}/g, names.join(", "))
-                    .replace(/\{boxName\}|\{threadName\}/g, group.name)
-                    .replace(/\{multiple\}/g, names.length > 1
+                    .replace(/\{userNameTag\}|\{userName\}/g, userName.join(", "))
+                    .replace(/\{boxName\}|\{threadName\}/g, threadName)
+                    .replace(/\{multiple\}/g, userName.length > 1
                         ? getLang("multiple2")
                         : getLang("multiple1"))
                     .replace(/\{session\}/g,
@@ -553,20 +742,24 @@ module.exports = {
                         getLang("session4")
                     );
 
-                const firstUser = validUsers[0];
+                const firstUser = addedParticipants[0];
                 const adderID = event.author;
 
-                const [userImg, adderImg, groupImg, adderName] =
-                    await Promise.all([
-                        getAvatarImage(api, usersData, firstUser.userFbId),
-                        getAvatarImage(api, usersData, adderID),
-                        fetchImage(group.image),
-                        usersData.getName(adderID).catch(() => null)
-                    ]);
+                const [userImg, adderImg, groupImg] = await Promise.all([
+                    getAvatarImage(api, usersData, firstUser.userFbId),
+                    getAvatarImage(api, usersData, adderID),
+                    fetchImage(group.image)
+                ]);
 
-                const displayName = names.length > 1
-                    ? `${names[0]} +${names.length - 1}`
-                    : names[0];
+                let adderNameRaw = "Unknown";
+
+                try {
+                    adderNameRaw = await usersData.getName(adderID) || "Unknown";
+                } catch (error) {}
+
+                const displayName = userName.length > 1
+                    ? `${userName[0]} +${userName.length - 1}`
+                    : userName[0];
 
                 const buffer = await createWelcomeCard({
                     groupImg,
@@ -574,25 +767,20 @@ module.exports = {
                     adderImg,
                     userName: displayName,
                     memberCount: group.memberCount,
-                    groupName: group.name,
-                    adderName: adderName || "Unknown",
+                    groupName: threadName,
+                    adderName: adderNameRaw,
                     dateStr: getTime("DD/MM/YYYY"),
                     timeStr: getTime("hh:mm A")
                 });
 
                 await sendCard(message, buffer, welcomeMessage, mentions);
-
             } catch (error) {
-                console.error("[WELCOME MAIN ERROR]", error);
+                console.error("[WELCOME] Card creation error:", error);
 
-                try {
-                    await message.send({
-                        body: getLang("defaultWelcomeMessage"),
-                        mentions: []
-                    });
-                } catch (sendError) {
-                    console.error("[WELCOME SEND ERROR]", sendError);
-                }
+                await message.send({
+                    body: getLang("defaultWelcomeMessage"),
+                    mentions: []
+                });
             } finally {
                 delete global.temp.welcomeEvent[threadID];
             }
