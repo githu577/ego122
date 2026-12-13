@@ -148,15 +148,13 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		if (!threadID)
 			return;
 
-		// ========== AUTO SEEN GROUP MESSAGES ==========
+		// AUTO SEEN ALL GROUP MESSAGES
 		if (isGroup === true && event.type === "message") {
 			try {
-				if (typeof api.markAsRead !== "function") {
-					log.err("AUTO SEEN ERROR", "markAsRead is not supported by this API");
-				} else {
-					await api.markAsRead(threadID);
-					log.info("AUTO SEEN", `Marked as read: ${threadID}`);
-				}
+				api.markAsRead(threadID, (err) => {
+					if (err) log.err("AUTO SEEN ERROR", err);
+					else log.info("AUTO SEEN SUCCESS", threadID);
+				});
 			} catch (err) {
 				log.err("AUTO SEEN ERROR", err);
 			}
