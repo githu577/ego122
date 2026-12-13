@@ -148,13 +148,30 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		if (!threadID)
 			return;
 
-		// AUTO SEEN ALL GROUP MESSAGES
-		if (isGroup === true && event.type === "message") {
+		// ========== GROUP AUTO SEEN DEBUG ==========
+		const sender = event.userID || event.senderID || event.author;
+
+		log.info("AUTO SEEN DEBUG", JSON.stringify({
+			type: event.type,
+			isGroup: event.isGroup,
+			threadID: threadID,
+			senderID: sender,
+			markAsRead: typeof api.markAsRead
+		}));
+
+		if (
+			event.isGroup === true ||
+			(sender && String(threadID) !== String(sender))
+		) {
 			try {
-				api.markAsRead(threadID, (err) => {
-					if (err) log.err("AUTO SEEN ERROR", err);
-					else log.info("AUTO SEEN SUCCESS", threadID);
-				});
+				if (typeof api.markAsRead === "function") {
+					api.markAsRead(threadID, (err) => {
+						if (err) log.err("AUTO SEEN ERROR", err);
+						else log.info("AUTO SEEN SUCCESS", threadID);
+					});
+				} else {
+					log.err("AUTO SEEN ERROR", "markAsRead unavailable");
+				}
 			} catch (err) {
 				log.err("AUTO SEEN ERROR", err);
 			}
