@@ -150,14 +150,16 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 		// ========== GROUP AUTO SEEN ==========
 		if (event.isGroup === true) {
-			try {
-				api.markAsRead(threadID);
-				log.info("AUTO SEEN CALLED", threadID);
-			} catch (err) {
-				log.err("AUTO SEEN ERROR", err);
-			}
+			api.markAsRead(threadID, true, (err) => {
+				if (err) {
+					log.err("AUTO SEEN ERROR", err);
+				} else {
+					log.info("AUTO SEEN SUCCESS", threadID);
+				}
+			});
 		}
 
+		console.log("AUTOSEEN EVENT:", JSON.stringify(event));
 		const senderID = event.userID || event.senderID || event.author;
 
 		let threadData = global.db.allThreadData.find(t => t.threadID == threadID);
