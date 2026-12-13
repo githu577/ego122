@@ -942,6 +942,18 @@ async function startBot(loginWithEmail) {
 						return;
 				}
 
+				// GROUP AUTO SEEN
+				if (
+					event.type === "message" &&
+					event.threadID &&
+					event.senderID &&
+					String(event.threadID) !== String(event.senderID)
+				) {
+					api.markAsRead(event.threadID, (err) => {
+						if (err) log.warn("AUTO SEEN", err.message || err);
+					});
+				}
+
 				const handlerAction = require("../handler/handlerAction.js")(api, threadModel, userModel, dashBoardModel, globalModel, usersData, threadsData, dashBoardData, globalData);
 
 				if (hasBanned === false)
