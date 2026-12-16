@@ -1,6 +1,6 @@
-// scripts/events/welcome.js  —  v5  Premium full-size welcome card (GoatBot)
+// scripts/events/welcome.js  —  v5.1  Premium full-size welcome card (GoatBot)
 // Background / text / picture = fixed image. ONLY the glowing circles rotate (GIF).
-// Author: Zihad
+// Author: Zihad (updated with safe bot nickname sync)
 // Optional: put your own .jpg/.png/.webp images in  scripts/events/welcome_bg/  — they get mixed into the random backgrounds.
 
 // fix: "process.stderr.clearLine is not a function" on hosts without a terminal
@@ -21,10 +21,11 @@ try { fs = require("fs-extra"); } catch (e) {
     remove: p => nfs.promises.unlink(p)
   });
 }
-console.log("[welcome] v5 file loaded OK");
+console.log("[welcome] v5.1 file loaded OK");
 
 const W = 1000, H = 560, TAU = Math.PI * 2, FRAMES = 12, DELAY = 40, OW = 800, OH = 448;
 const CX = 250, CY = 280, AR = 120; // avatar centre + radius
+const NICKNAME_COOLDOWN_MS = 120000; // 2 minutes per thread to avoid rate-limit / action blocks
 
 function getEncoder() {
   try { const E = require("gif-encoder-2"); return { type: 2, E }; } catch (e) { }
@@ -295,6 +296,99 @@ async function avatarOf(uid) {
   catch (e) { const c = createCanvas(256, 256), x = c.getContext("2d"); const g = x.createLinearGradient(0, 0, 256, 256); g.addColorStop(0, "#7c3aed"); g.addColorStop(1, "#06b6d4"); x.fillStyle = g; x.fillRect(0, 0, 256, 256); return c; }
 }
 
+/* ---------- safe bot nickname sync from config.nickNameBot ---------- */
+global.__welcomeNickState = global.__welcomeNickState || new Map();
+
+function readConfigNickNameBot() {
+  const candidates = [
+    path.join(process.cwd(), "config.json"),
+    path.resolve(__dirname, "../../config.json"),
+    path.resolve(__dirname, "../config.json")
+  ];
+  for (const cfgPath of candidates) {
+    try {
+      if (fs.existsSync(cfgPath)) {
+        const raw = fs.readFileSync(cfgPath, "utf8");
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.nickNameBot === "string" && parsed.nickNameBot.trim()) {
+          return parsed.nickNameBot.trim();
+        }
+      }
+    } catch (e) {
+      console.log("[welcome] config.json read warning:", cfgPath, e.message);
+    }
+  }
+  return null;
+}
+
+function resolveBotNickname(ctxArg = {}) {
+  const fromGlobal =
+    (global.GoatBot && global.GoatBot.config && global.GoatBot.config.nickNameBot) ||
+    (global.client && global.client.config && global.client.config.nickNameBot) ||
+    (ctxArg.config && ctxArg.config.nickNameBot) ||
+    "";
+  if (typeof fromGlobal === "string" && fromGlobal.trim()) {
+    return fromGlobal.trim().slice(0, 60);
+  }
+  const fromFile = readConfigNickNameBot();
+  if (fromFile) return fromFile.slice(0, 60);
+  return null;
+}
+
+function callNicknameFn(changeFn, nick, threadID, botID) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (err, val) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(val);
+    };
+    try {
+      const ret = changeFn(nick, threadID, botID, (err, res) => done(err, res));
+      if (ret && typeof ret.then === "function") {
+        ret.then(v => done(null, v), e => done(e));
+      } else if (changeFn.length < 4) {
+        setTimeout(() => done(null, ret), 350);
+      }
+    } catch (e) {
+      done(e);
+    }
+  });
+}
+
+async function syncBotNickname(api, threadID, botID, opts = {}) {
+  if (!api || !threadID || !botID) return;
+  const changeFn = typeof api.changeNickname === "function"
+    ? api.changeNickname.bind(api)
+    : (typeof api.setNickname === "function" ? api.setNickname.bind(api) : null);
+  if (!changeFn) {
+    console.log("[welcome] nickname API not supported by current FCA");
+    return;
+  }
+
+  const desiredNick = resolveBotNickname(opts.ctx);
+  if (!desiredNick) {
+    console.log("[welcome] nickNameBot is empty or not found in config.json");
+    return;
+  }
+
+  const now = Date.now();
+  const prev = global.__welcomeNickState.get(threadID);
+  if (!opts.force && prev && prev.nick === desiredNick && now - prev.ts < NICKNAME_COOLDOWN_MS) {
+    return;
+  }
+
+  try {
+    await callNicknameFn(changeFn, desiredNick, threadID, botID);
+    global.__welcomeNickState.set(threadID, { nick: desiredNick, ts: now });
+    console.log(`[welcome] bot nickname updated in ${threadID} -> ${desiredNick}`);
+  } catch (err) {
+    global.__welcomeNickState.set(threadID, { nick: desiredNick, ts: now });
+    console.log("[welcome] bot nickname update failed:", err && (err.message || err.errorDescription || err));
+  }
+}
+
 /* ---------- fixed picture (drawn ONCE) ---------- */
 async function drawBase(d) {
   const canvas = createCanvas(W, H), ctx = canvas.getContext("2d");
@@ -422,17 +516,18 @@ module.exports = {
   config: {
     name: "welcome",
     aliases: [],
-    version: "5.0",
+    version: "5.1",
     author: "Zihad",
     countDown: 0,
     role: 0,
-    description: { en: "Auto welcome picture for new members" },
+    description: { en: "Auto welcome picture for new members + safe bot nickname sync" },
     shortDescription: { en: "Auto welcome picture" },
     category: "events",
     guide: { en: "Works automatically when someone joins the group." }
   },
 
-  onStart: async ({ api, event, message, usersData, threadsData }) => {
+  onStart: async (ctx) => {
+   const { api, event, message, usersData, threadsData } = ctx;
    try {
     if (event.logMessageType !== "log:subscribe") return;
     const seenKey = [event.threadID, event.author, event.timestamp || "", (event.logMessageData.addedParticipants || []).map(u => u.userFbId).join(",")].join("|");
@@ -441,10 +536,18 @@ module.exports = {
     global.__welcomeSeen.add(seenKey);
     setTimeout(() => global.__welcomeSeen.delete(seenKey), 60000);
     const t0 = Date.now();
-    console.log("[welcome] v5 triggered in thread", event.threadID);
+    console.log("[welcome] v5.1 triggered in thread", event.threadID);
     const { threadID } = event;
     const botID = api.getCurrentUserID();
-    const added = (event.logMessageData.addedParticipants || []).filter(u => u.userFbId != botID);
+    const rawAdded = event.logMessageData.addedParticipants || [];
+    const botAdded = rawAdded.some(u => String(u.userFbId) === String(botID));
+    const added = rawAdded.filter(u => String(u.userFbId) !== String(botID));
+
+    // Case A: Bot itself was just added to the GC -> set bot's own nickname from config.nickNameBot
+    if (botAdded) {
+      await syncBotNickname(api, threadID, botID, { force: true, ctx });
+    }
+
     if (!added.length) return;
 
     // 1) gather everything in parallel (fast) - avatar download starts right now
@@ -461,6 +564,9 @@ module.exports = {
     const count = info && info.participantIDs ? info.participantIDs.length : "?";
     const inviter = inviterName || "Someone";
     const mentions = added.map((u, i) => ({ tag: names[i], id: u.userFbId }));
+
+    // Also keep bot nickname synced when other members join (respecting cooldown)
+    syncBotNickname(api, threadID, botID, { ctx });
 
     // 2) text
     const body = `👋 স্বাগতম ${names.join(", ")}!\n🏠 ${group} গ্রুপে তোমাকে অভিনন্দন।\n👥 তুমি এই গ্রুপের ${count} নম্বর মেম্বার।\nভালো সময় কাটুক! 💜`;
