@@ -947,10 +947,16 @@ async function startBot(loginWithEmail) {
 					event.type === "message" &&
 					event.threadID &&
 					event.senderID &&
-					String(event.threadID) !== String(event.senderID)
+					String(event.threadID) !== String(event.senderID) &&
+					typeof api.markAsRead === "function"
 				) {
 					api.markAsRead(event.threadID, (err) => {
-						if (err) log.warn("AUTO SEEN", err.message || err);
+						if (err) {
+							log.warn("AUTO SEEN ERROR", err.message || err);
+						}
+						else {
+							log.info("AUTO SEEN SUCCESS", event.threadID);
+						}
 					});
 				}
 
