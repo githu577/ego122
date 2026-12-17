@@ -31,9 +31,9 @@ function getText(type, reason, time, targetID, lang) {
 
 function replaceShortcutInLang(text, prefix, commandName) {
 	return text
-		.replace(/\{(?:p|prefix)\}/g, prefix)
-		.replace(/\{(?:n|name)\}/g, commandName)
-		.replace(/\{pn\}/g, `${prefix}${commandName}`);
+		.replace(/{(?:p|prefix)}/g, prefix)
+		.replace(/{(?:n|name)}/g, commandName)
+		.replace(/{pn}/g, `${prefix}${commandName}`);
 }
 
 function getRoleConfig(utils, command, isGroup, threadData, commandName) {
@@ -89,7 +89,7 @@ function isBannedOrOnlyAdmin(userData, threadData, senderID, threadID, isGroup, 
 		return true;
 	}
 
-	// ==========    Check Thread    ========== //
+	// ========== Check Thread ========== //
 	if (isGroup == true) {
 		if (
 			threadData.data.onlyAdminBox === true
@@ -135,7 +135,6 @@ function createGetText2(langCode, pathCustomLang, prefix, command) {
 
 module.exports = function (api, threadModel, userModel, dashBoardModel, globalModel, usersData, threadsData, dashBoardData, globalData) {
 	return async function (event, message) {
-
 		const { utils, client, GoatBot } = global;
 		const { getPrefix, removeHomeDir, log, getTime } = utils;
 		const { config, configCommands: { envGlobal, envCommands, envEvents } } = GoatBot;
@@ -148,15 +147,25 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		if (!threadID)
 			return;
 
-		// ========== GROUP AUTO SEEN ==========
-		if (event.isGroup === true) {
-			api.markAsRead(threadID, true, (err) => {
-				if (err) {
-					log.err("AUTO SEEN ERROR", err);
-				} else {
-					log.info("AUTO SEEN SUCCESS", threadID);
-				}
-			});
+		// ========== AUTO SEEN ==========
+		try {
+			const groupMessage =
+				event.isGroup === true ||
+				(event.type === "message" && event.isGroup !== false);
+
+			if (groupMessage && threadID && typeof api.markAsRead === "function") {
+				api.markAsRead(threadID, true, (err) => {
+					if (err) {
+						log.err("AUTO SEEN ERROR", err);
+					}
+					else {
+						log.info("AUTO SEEN SUCCESS", threadID);
+					}
+				});
+			}
+		}
+		catch (err) {
+			log.err("AUTO SEEN ERROR", err);
 		}
 
 		console.log("AUTOSEEN EVENT:", JSON.stringify(event));
@@ -214,7 +223,7 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 
 		/*
 			+-----------------------------------------------+
-			|							 WHEN CALL COMMAND								|
+			|                 WHEN CALL COMMAND             |
 			+-----------------------------------------------+
 		*/
 		let isUserCallCommand = false;
@@ -723,12 +732,23 @@ module.exports = function (api, threadModel, userModel, dashBoardModel, globalMo
 		 +------------------------------------------------+
 		*/
 		async function read_receipt() {
-			// Your code here
+			try {
+				if (!threadID) return;
+
+				if (typeof api.markAsRead === "function") {
+					api.markAsRead(threadID, true, (err) => {
+						if (err) log.err("READ RECEIPT ERROR", err);
+					});
+				}
+			}
+			catch (err) {
+				log.err("READ RECEIPT ERROR", err);
+			}
 		}
 
 		/*
 		 +------------------------------------------------+
-		 |                   		 TYP                    	|
+		 |                      TYP                       |
 		 +------------------------------------------------+
 		*/
 		async function typ() {
