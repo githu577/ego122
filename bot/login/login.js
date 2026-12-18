@@ -9,7 +9,7 @@ const path = defaultRequire("path");
 const readline = defaultRequire("readline");
 const fs = defaultRequire("fs-extra");
 const { TOTP } = defaultRequire("totp-generator");
-const login = defaultRequire("fca-nx");
+const login = defaultRequire("zynx-fca");
 const qr = new (defaultRequire("qrcode-reader"));
 const Canvas = defaultRequire("canvas");
 
