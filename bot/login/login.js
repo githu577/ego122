@@ -1,3 +1,4 @@
+
 // set bash title
 process.stdout.write("\x1b]2;Goat Bot V2 - Made by NTKhang\x1b\x5c");
 const defaultRequire = require;
@@ -9,7 +10,7 @@ const path = defaultRequire("path");
 const readline = defaultRequire("readline");
 const fs = defaultRequire("fs-extra");
 const { TOTP } = defaultRequire("totp-generator");
-const login = defaultRequire("biar-fca-");
+const { login } = defaultRequire("biar-fca");
 const qr = new (defaultRequire("qrcode-reader"));
 const Canvas = defaultRequire("canvas");
 
@@ -334,27 +335,56 @@ function getFcaOptions() {
 
 async function loginWithCredentials(spin, facebookAccount) {
 	const { email, password, userAgent, proxy } = facebookAccount;
+
+	const baseOptions = typeof getFcaOptions === "function" ? getFcaOptions() : {};
 	const options = {
-		...getFcaOptions(),
-		platform: "messenger-lite-android",
-		userAgent,
-		proxy,
-		onLoginStep: createOnLoginStep(spin)
+		...baseOptions,
+		...(userAgent ? { userAgent } : {}),
+		...(proxy ? { proxy } : {}),
+		autoMarkRead: true,
+		autoMarkDelivery: true
 	};
-	const api = await login({
+
+	const credentials = {
 		email: checkAndTrimString(email),
 		password: checkAndTrimString(password)
-	}, options);
-	const appState = api.getAppState().map(item => ({
-		key: item.key,
-		value: item.value,
-		domain: item.domain,
-		path: item.path,
-		hostOnly: item.hostOnly,
-		creation: item.creation,
-		lastAccessed: item.lastAccessed
-	})).filter(item => item.key);
-	return appState;
+	};
+
+	if (typeof createOnLoginStep === "function" && spin) {
+		createOnLoginStep(spin)({ step: "starting_login", email: credentials.email });
+	}
+
+	return new Promise((resolve, reject) => {
+		login(credentials, options, (error, api) => {
+			if (error) {
+				return reject(error);
+			}
+
+			try {
+				if (!api || typeof api.getAppState !== "function") {
+					return reject(new Error("biar-fca login succeeded, but api.getAppState() is unavailable."));
+				}
+
+				const appState = api
+					.getAppState()
+					.map(item => ({
+						key: item.key,
+						value: item.value,
+						domain: item.domain,
+						path: item.path,
+						hostOnly: item.hostOnly,
+						creation: item.creation,
+						lastAccessed: item.lastAccessed
+					}))
+					.filter(item => item.key);
+
+				resolve(appState);
+			}
+			catch (err) {
+				reject(err);
+			}
+		});
+	});
 }
 
 async function getAppStateToLogin(loginWithEmail) {
