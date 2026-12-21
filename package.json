@@ -20,7 +20,7 @@
                 "mime-db": "^1.53.0",
                 "moment-timezone": "^0.5.45",
                 "mongoose": "^8.7.0",
-                "zynx-fca": "^1.0.5",
+                "@eryxenxdev/fca-v2": "^1.0.9",
                 "node-cron": "^3.0.3",
                 "nodemailer": "^6.9.15",
                 "npmlog": "^7.0.1",
