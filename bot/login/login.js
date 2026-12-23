@@ -10,7 +10,7 @@ const path = defaultRequire("path");
 const readline = defaultRequire("readline");
 const fs = defaultRequire("fs-extra");
 const { TOTP } = defaultRequire("totp-generator");
-const { login } = defaultRequire("@eryxenxdev/fca-v2");
+const { login } = defaultRequire("fca-toshiro");
 const qr = new (defaultRequire("qrcode-reader"));
 const Canvas = defaultRequire("canvas");
 
