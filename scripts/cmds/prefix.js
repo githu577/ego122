@@ -1,213 +1,149 @@
 const fs = require("fs-extra");
-const moment = require("moment-timezone");
+const { utils } = global;
 
-const getStreamFromURL = global.utils.getStreamFromURL;
+const effects = ["avatar_angry", "avatar_laugh", "avatar_cry", "fire", "avatar_love"];
 
-const gifList = [
-	"https://i.postimg.cc/7hjs8H2n/nxai-prefix.gif"
-];
-
-const getRandomGif = () =>
-	gifList[Math.floor(Math.random() * gifList.length)];
-
-const delay = ms =>
-	new Promise(resolve => setTimeout(resolve, ms));
-
-async function egoLoading(message) {
-	const bars = [
-		["⚡ 𝐈𝐍𝐈𝐓𝐈𝐀𝐋𝐈𝐙𝐈𝐍𝐆...", "▰▰▱▱▱▱▱▱▱▱ 20%"],
-		["🌐 𝐂𝐎𝐍𝐍𝐄𝐂𝐓𝐈𝐍𝐆...", "▰▰▰▰▱▱▱▱▱▱ 40%"],
-		["🔍 𝐂𝐇𝐄𝐂𝐊𝐈𝐍𝐆 𝐃𝐀𝐓𝐀...", "▰▰▰▰▰▰▱▱▱▱ 60%"],
-		["⚙️ 𝐋𝐎𝐀𝐃𝐈𝐍𝐆...", "▰▰▰▰▰▰▰▰▱▱ 80%"],
-		["✅ 𝐒𝐘𝐒𝐓𝐄𝐌 𝐑𝐄𝐀𝐃𝐘!", "▰▰▰▰▰▰▰▰▰▰ 100%"]
-	];
-
-	const info = await message.reply(
-		"🔥 𝐄𝐆𝐎 𝐏𝐑𝐄𝐅𝐈𝐗\n\n" +
-		bars[0][0] + "\n" + bars[0][1]
-	);
-
-	if (!info || !info.messageID || typeof global.api?.editMessage !== "function")
-		return info;
-
-	for (let i = 1; i < bars.length; i++) {
-		await delay(500);
-		try {
-			await global.api.editMessage(
-				"🔥 𝐄𝐆𝐎 𝐏𝐑𝐄𝐅𝐈𝐗\n\n" +
-				bars[i][0] + "\n" + bars[i][1],
-				info.messageID
-			);
-		}
-		catch (err) {
-			break;
-		}
+async function replyWithEffect(message, body) {
+	const effect = effects[Math.floor(Math.random() * effects.length)];
+	try {
+		return await message.reply({ body, effect });
+	} catch (err) {
+		return message.reply(body);
 	}
-
-	await delay(400);
-	return info;
 }
 
 module.exports = {
 	config: {
 		name: "prefix",
-		version: "5.0",
-		author: "EGO",
+		version: "1.5",
+		author: "NTKhang",
 		countDown: 5,
 		role: 0,
-		description: "Change and show bot prefix",
-		category: "system"
+		description: "Thay đổi dấu lệnh của bot trong box chat của bạn hoặc cả hệ thống bot (chỉ admin bot)",
+		category: "config",
+		guide: {
+			vi: "   {pn} <new prefix>: thay đổi prefix mới trong box chat của bạn"
+				+ "\n   Ví dụ:"
+				+ "\n    {pn} #"
+				+ "\n\n   {pn} <new prefix> -g: thay đổi prefix mới trong hệ thống bot (chỉ admin bot)"
+				+ "\n   Ví dụ:"
+				+ "\n    {pn} # -g"
+				+ "\n\n   {pn} reset: thay đổi prefix trong box chat của bạn về mặc định",
+			en: "   {pn} <new prefix>: change new prefix in your box chat"
+				+ "\n   Example:"
+				+ "\n    {pn} #"
+				+ "\n\n   {pn} <new prefix> -g: change new prefix in system bot (only admin bot)"
+				+ "\n   Example:"
+				+ "\n    {pn} # -g"
+				+ "\n\n   {pn} reset: change prefix in your box chat to default"
+		}
 	},
 
 	langs: {
+		vi: {
+			reset: "Đã reset prefix của bạn về mặc định: %1",
+			onlyAdmin: "Chỉ admin mới có thể thay đổi prefix hệ thống bot",
+			confirmGlobal: "Vui lòng thả cảm xúc bất kỳ vào tin nhắn này để xác nhận thay đổi prefix của toàn bộ hệ thống bot",
+			confirmThisThread: "Vui lòng thả cảm xúc bất kỳ vào tin nhắn này để xác nhận thay đổi prefix trong nhóm chat của bạn",
+			successGlobal: "Đã thay đổi prefix hệ thống bot thành: %1",
+			successThisThread: "Đã thay đổi prefix trong nhóm chat của bạn thành: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
+		},
 		en: {
-			usage: "❌ Usage: prefix <newPrefix> | prefix reset | prefix <newPrefix> -g",
-			reset: "✅ Prefix reset successful!\nSystem prefix: %1",
-			onlyAdmin: "⛔ Only bot admin can change global prefix.",
-			confirmGlobal: "⚙️ Global prefix change requested.\nReact to confirm.",
-			confirmThisThread: "🛠️ Group prefix change requested.\nReact to confirm.",
-			successGlobal: "✅ Global prefix changed!\nNew prefix: %1",
-			successThisThread: "✅ Group prefix changed!\nNew prefix: %1"
+			reset: "Your prefix has been reset to default: %1",
+			onlyAdmin: "Only admin can change prefix of system bot",
+			confirmGlobal: "Please react to this message to confirm change prefix of system bot",
+			confirmThisThread: "Please react to this message to confirm change prefix in your box chat",
+			successGlobal: "Changed prefix of system bot to: %1",
+			successThisThread: "Changed prefix in your box chat to: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
+		},
+		tl: {
+			reset: "Ang iyong prefix ay na-reset sa default: %1",
+			onlyAdmin: "Ang admin lamang ang maaaring magbago ng prefix ng system bot",
+			confirmGlobal: "Mangyaring mag-react sa mensaheng ito para kumpirmahin ang pagbabago ng prefix ng system bot",
+			confirmThisThread: "Mangyaring mag-react sa mensaheng ito para kumpirmahin ang pagbabago ng prefix sa iyong box chat",
+			successGlobal: "Binago ang prefix ng system bot sa: %1",
+			successThisThread: "Binago ang prefix sa iyong box chat sa: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
+		},
+		hi: {
+			reset: "Aapka prefix default par reset kar diya gaya: %1",
+			onlyAdmin: "Sirf admin hi system bot ka prefix badal sakta hai",
+			confirmGlobal: "System bot ka prefix badlne ki pushthi ke liye is message par react karein",
+			confirmThisThread: "Aapke box chat mein prefix badlne ki pushthi ke liye is message par react karein",
+			successGlobal: "System bot ka prefix badal diya gaya: %1",
+			successThisThread: "Aapke box chat ka prefix badal diya gaya: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
+		},
+		ar: {
+			reset: "تمت إعادة تعيين بادئتك إلى الافتراضي: %1",
+			onlyAdmin: "فقط المسؤول يمكنه تغيير بادئة بوت النظام",
+			confirmGlobal: "الرجاء التفاعل مع هذه الرسالة لتأكيد تغيير بادئة بوت النظام",
+			confirmThisThread: "الرجاء التفاعل مع هذه الرسالة لتأكيد تغيير البادئة في محادثتك",
+			successGlobal: "تم تغيير بادئة بوت النظام إلى: %1",
+			successThisThread: "تم تغيير البادئة في محادثتك إلى: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
+		},
+		bn: {
+			reset: "আপনার prefix default এ রিসেট করা হয়েছে: %1",
+			onlyAdmin: "শুধুমাত্র admin system bot এর prefix পরিবর্তন করতে পারবে",
+			confirmGlobal: "System bot এর prefix পরিবর্তন নিশ্চিত করতে এই message এ react করুন",
+			confirmThisThread: "আপনার box chat এ prefix পরিবর্তন নিশ্চিত করতে এই message এ react করুন",
+			successGlobal: "System bot এর prefix পরিবর্তন হয়েছে: %1",
+			successThisThread: "আপনার box chat এর prefix পরিবর্তন হয়েছে: %1",
+			myPrefix: "╭─‣ вσт ѕтαтυѕ\n├‣ ѕуѕтєм : %1\n├‣ ɢʀᴏᴜᴘ : %2\n├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ\n╰────────────◊"
 		}
 	},
 
-	onStart: async function ({
-		message,
-		role,
-		args,
-		commandName,
-		event,
-		threadsData,
-		getLang
-	}) {
+	onStart: async function ({ message, role, args, commandName, event, threadsData, getLang }) {
 		if (!args[0])
-			return message.reply(getLang("usage"));
+			return message.SyntaxError();
 
-		const setGlobal = args[1] === "-g";
-
-		if (setGlobal && role < 2)
-			return message.reply(getLang("onlyAdmin"));
-
-		const loadingInfo = await egoLoading(message);
-
-		const removeLoading = async () => {
-			if (loadingInfo?.messageID && typeof message.unsend === "function") {
-				try {
-					await message.unsend(loadingInfo.messageID);
-				}
-				catch (e) {}
-			}
-		};
-
-		if (args[0] === "reset") {
-			await threadsData.set(
-				event.threadID,
-				null,
-				"data.prefix"
-			);
-			await removeLoading();
-
-			return message.reply(
-				getLang("reset", global.GoatBot.config.prefix)
-			);
+		if (args[0] == 'reset') {
+			await threadsData.set(event.threadID, null, "data.prefix");
+			return replyWithEffect(message, getLang("reset", global.GoatBot.config.prefix));
 		}
 
 		const newPrefix = args[0];
+		const formSet = {
+			commandName,
+			author: event.senderID,
+			newPrefix
+		};
 
-		const confirmMsg = setGlobal
-			? getLang("confirmGlobal")
-			: getLang("confirmThisThread");
+		if (args[1] === "-g")
+			if (role < 2)
+				return replyWithEffect(message, getLang("onlyAdmin"));
+			else
+				formSet.setGlobal = true;
+		else
+			formSet.setGlobal = false;
 
-		let attachment;
-		try {
-			attachment = await getStreamFromURL(getRandomGif());
-		}
-		catch (e) {
-			attachment = null;
-		}
-
-		await removeLoading();
-
-		message.reply({
-			body: confirmMsg,
-			...(attachment ? { attachment } : {})
-		}, (err, info) => {
-			if (err || !info) return;
-
-			global.GoatBot.onReaction.set(info.messageID, {
-				commandName,
-				author: event.senderID,
-				newPrefix,
-				setGlobal
-			});
-		});
+		const info = await replyWithEffect(message, args[1] === "-g" ? getLang("confirmGlobal") : getLang("confirmThisThread"));
+		formSet.messageID = info.messageID;
+		global.GoatBot.onReaction.set(info.messageID, formSet);
 	},
 
-	onReaction: async function ({
-		event,
-		message,
-		threadsData,
-		Reaction,
-		getLang
-	}) {
-		if (event.userID !== Reaction.author)
+	onReaction: async function ({ message, threadsData, event, Reaction, getLang }) {
+		const { author, newPrefix, setGlobal } = Reaction;
+		if (event.userID !== author)
 			return;
-
-		global.GoatBot.onReaction.delete(event.messageID);
-
-		if (Reaction.setGlobal) {
-			global.GoatBot.config.prefix = Reaction.newPrefix;
-
-			fs.writeFileSync(
-				global.client.dirConfig,
-				JSON.stringify(global.GoatBot.config, null, 2)
-			);
-
-			return message.reply(
-				getLang("successGlobal", Reaction.newPrefix)
-			);
+		if (setGlobal) {
+			global.GoatBot.config.prefix = newPrefix;
+			fs.writeFileSync(global.client.dirConfig, JSON.stringify(global.GoatBot.config, null, 2));
+			return replyWithEffect(message, getLang("successGlobal", newPrefix));
 		}
-
-		await threadsData.set(
-			event.threadID,
-			Reaction.newPrefix,
-			"data.prefix"
-		);
-
-		return message.reply(
-			getLang("successThisThread", Reaction.newPrefix)
-		);
+		else {
+			await threadsData.set(event.threadID, newPrefix, "data.prefix");
+			return replyWithEffect(message, getLang("successThisThread", newPrefix));
+		}
 	},
 
-	onChat: async function ({
-		event,
-		message
-	}) {
-		if (
-			!event.body ||
-			event.body.toLowerCase() !== "prefix"
-		) return;
-
-		const systemPrefix = global.GoatBot.config.prefix;
-
-		const time = moment()
-			.tz("Asia/Dhaka")
-			.format("hh:mm A");
-
-		let attachment;
-		try {
-			attachment = await getStreamFromURL(getRandomGif());
-		}
-		catch (e) {
-			attachment = null;
-		}
-
-		return message.reply({
-			body:
-`PREFIX: ${systemPrefix}
-TIME: ${time}
-CREATE BY EGO`,
-			...(attachment ? { attachment } : {})
-		});
+	onChat: async function ({ event, message, getLang }) {
+		if (event.body && event.body.toLowerCase() === "prefix")
+			return () => {
+				return replyWithEffect(message, getLang("myPrefix", global.GoatBot.config.prefix, utils.getPrefix(event.threadID)));
+			};
 	}
 };
