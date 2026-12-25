@@ -2,25 +2,53 @@
 
 const axios = require("axios");
 
-const EFFECTS = {
-    avatar_love: "avatar_love",
-    love: "love"
-};
+const AVATAR_EFFECTS = [
+    "avatar_love"
+];
 
-const DEFAULT_EFFECT = EFFECTS.love; // চাইলে EFFECTS.avatar_love করতে পারো
+const NORMAL_EFFECTS = [
+    "love"
+    // চাইলে এখানে আরও normal effect যোগ করতে পারো, যেমন: "heart", "hug"
+];
+
+const ALL_EFFECTS = [...AVATAR_EFFECTS, ...NORMAL_EFFECTS];
+const DEFAULT_MEMBER_EFFECT = NORMAL_EFFECTS[0] || "love";
 
 const baseApiUrl = async () => {
     return "https://noobs-api.top/dipto";
 };
 
-function resolveEffect(effect) {
-    if (!effect) return DEFAULT_EFFECT;
-    const key = String(effect).toLowerCase().trim();
-    return EFFECTS[key] || effect;
+function isBotOwner(senderID) {
+    const adminBot = global?.GoatBot?.config?.adminBot || [];
+    return adminBot.map(String).includes(String(senderID));
 }
 
-function sendWithLove(api, text, threadID, messageID, callback, effect = DEFAULT_EFFECT) {
-    const chosenEffect = resolveEffect(effect);
+function pickRandom(arr) {
+    if (!Array.isArray(arr) || arr.length === 0) return DEFAULT_MEMBER_EFFECT;
+    return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function resolveEffectForUser(senderID, effectMode = "normal") {
+    if (isBotOwner(senderID)) {
+        // Owner হলে avatar + normal সব effect থেকে random/এলোমেলোভাবে বেছে নেবে
+        return pickRandom(ALL_EFFECTS);
+    }
+
+    // সাধারণ member হলে avatar ছাড়া শুধু normal love effect
+    if (effectMode === "avatar_only") {
+        return DEFAULT_MEMBER_EFFECT;
+    }
+
+    const cleaned = String(effectMode || "").toLowerCase().trim();
+    if (!cleaned || cleaned.includes("avatar")) {
+        return DEFAULT_MEMBER_EFFECT;
+    }
+
+    return NORMAL_EFFECTS.includes(cleaned) ? cleaned : DEFAULT_MEMBER_EFFECT;
+}
+
+function sendWithLove(api, text, threadID, messageID, callback, effectMode = "normal", senderID = null) {
+    const chosenEffect = resolveEffectForUser(senderID, effectMode);
     const payload = { body: text, effect: chosenEffect };
 
     api.sendMessage(payload, threadID, (err, info) => {
@@ -35,7 +63,7 @@ function sendWithLove(api, text, threadID, messageID, callback, effect = DEFAULT
 module.exports.config = {
     name: "baby",
     aliases: ["baby", "bbe", "babe", "bot chan"],
-    version: "6.9.3",
+    version: "6.9.5",
     author: "dipto edit by MAMUN",
     countDown: 0,
     role: 0,
@@ -55,19 +83,19 @@ module.exports.onStart = async ({ api, event, args, usersData }) => {
     try {
         if (!args[0]) {
             const ran = ["Bolo baby", "hum", "type help baby", "type #baby hi"];
-            return sendWithLove(api, ran[Math.floor(Math.random() * ran.length)], event.threadID, event.messageID, null, EFFECTS.love);
+            return sendWithLove(api, ran[Math.floor(Math.random() * ran.length)], event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'remove') {
             const fina = dipto.replace("remove ", "");
             const dat = (await axios.get(`${link}?remove=${fina}&senderID=${uid}`)).data.message;
-            return sendWithLove(api, dat, event.threadID, event.messageID);
+            return sendWithLove(api, dat, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'rm' && dipto.includes('-')) {
             const [fi, f] = dipto.replace("rm ", "").split(/\s*-\s*/);
             const da = (await axios.get(`${link}?remove=${fi}&index=${f}`)).data.message;
-            return sendWithLove(api, da, event.threadID, event.messageID);
+            return sendWithLove(api, da, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'list') {
@@ -83,55 +111,55 @@ module.exports.onStart = async ({ api, event, args, usersData }) => {
                 }));
                 teachers.sort((a, b) => b.value - a.value);
                 const output = teachers.map((t, i) => `${i + 1}/ ${t.name}: ${t.value}`).join('\n');
-                return sendWithLove(api, `Total Teach = ${data.length}\n👑 | List of Teachers of baby\n${output}`, event.threadID, event.messageID);
+                return sendWithLove(api, `Total Teach = ${data.length}\n👑 | List of Teachers of baby\n${output}`, event.threadID, event.messageID, null, "normal", uid);
             } else {
                 const d = (await axios.get(`${link}?list=all`)).data;
-                return sendWithLove(api, `❇️ | Total Teach = ${d.length || "api off"}\n♻️ | Total Response = ${d.responseLength || "api off"}`, event.threadID, event.messageID);
+                return sendWithLove(api, `❇️ | Total Teach = ${d.length || "api off"}\n♻️ | Total Response = ${d.responseLength || "api off"}`, event.threadID, event.messageID, null, "normal", uid);
             }
         }
 
         if (args[0] === 'msg') {
             const fuk = dipto.replace("msg ", "");
             const d = (await axios.get(`${link}?list=${fuk}`)).data.data;
-            return sendWithLove(api, `Message ${fuk} = ${d}`, event.threadID, event.messageID);
+            return sendWithLove(api, `Message ${fuk} = ${d}`, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'edit') {
             const command = dipto.split(/\s*-\s*/)[1];
-            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format! Use edit [YourMessage] - [NewReply]', event.threadID, event.messageID);
+            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format! Use edit [YourMessage] - [NewReply]', event.threadID, event.messageID, null, "normal", uid);
             const dA = (await axios.get(`${link}?edit=${args[1]}&replace=${command}&senderID=${uid}`)).data.message;
-            return sendWithLove(api, `changed ${dA}`, event.threadID, event.messageID);
+            return sendWithLove(api, `changed ${dA}`, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'teach' && args[1] !== 'amar' && args[1] !== 'react') {
             [comd, command] = dipto.split(/\s*-\s*/);
             final = comd.replace("teach ", "");
-            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID);
+            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID, null, "normal", uid);
             const re = await axios.get(`${link}?teach=${final}&reply=${command}&senderID=${uid}&threadID=${event.threadID}`);
             const tex = re.data.message;
             const teacher = (await usersData.get(re.data.teacher))?.name || "Unknown";
-            return sendWithLove(api, `✅ Replies added ${tex}\nTeacher: ${teacher}\nTeachs: ${re.data.teachs}`, event.threadID, event.messageID);
+            return sendWithLove(api, `✅ Replies added ${tex}\nTeacher: ${teacher}\nTeachs: ${re.data.teachs}`, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'teach' && args[1] === 'amar') {
             [comd, command] = dipto.split(/\s*-\s*/);
             final = comd.replace("teach ", "");
-            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID);
+            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID, null, "normal", uid);
             const tex = (await axios.get(`${link}?teach=${final}&senderID=${uid}&reply=${command}&key=intro`)).data.message;
-            return sendWithLove(api, `✅ Replies added ${tex}`, event.threadID, event.messageID);
+            return sendWithLove(api, `✅ Replies added ${tex}`, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (args[0] === 'teach' && args[1] === 'react') {
             [comd, command] = dipto.split(/\s*-\s*/);
             final = comd.replace("teach react ", "");
-            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID);
+            if (!command || command.length < 2) return sendWithLove(api, '❌ | Invalid format!', event.threadID, event.messageID, null, "normal", uid);
             const tex = (await axios.get(`${link}?teach=${final}&react=${command}`)).data.message;
-            return sendWithLove(api, `✅ Replies added ${tex}`, event.threadID, event.messageID);
+            return sendWithLove(api, `✅ Replies added ${tex}`, event.threadID, event.messageID, null, "normal", uid);
         }
 
         if (dipto.includes('amar name ki') || dipto.includes('amr nam ki') || dipto.includes('amar nam ki') || dipto.includes('amr name ki') || dipto.includes('whats my name')) {
             const data = (await axios.get(`${link}?text=amar name ki&senderID=${uid}&key=intro`)).data.reply;
-            return sendWithLove(api, data, event.threadID, event.messageID, null, EFFECTS.love);
+            return sendWithLove(api, data, event.threadID, event.messageID, null, "normal", uid);
         }
 
         const d = (await axios.get(`${link}?text=${encodeURIComponent(dipto)}&senderID=${uid}&font=1`)).data.reply;
@@ -146,11 +174,11 @@ module.exports.onStart = async ({ api, event, args, usersData }) => {
                     apiUrl: link
                 });
             }
-        }, EFFECTS.avatar_love);
+        }, "random", uid);
 
     } catch (e) {
         console.error(e);
-        sendWithLove(api, "Check console for error", event.threadID, event.messageID);
+        sendWithLove(api, "Check console for error", event.threadID, event.messageID, null, "normal", uid);
     }
 };
 
@@ -169,10 +197,10 @@ module.exports.onReply = async ({ api, event, Reply }) => {
                         a
                     });
                 }
-            }, EFFECTS.love);
+            }, "random", event.senderID);
         }
     } catch (err) {
-        return sendWithLove(api, `Error: ${err.message}`, event.threadID, event.messageID);
+        return sendWithLove(api, `Error: ${err.message}`, event.threadID, event.messageID, null, "normal", event.senderID);
     }
 };
 
@@ -248,7 +276,6 @@ module.exports.onChat = async ({ api, event }) => {
                 "Love you না বললেও তুমি cuteee 🎀"
             ];
 
-            // যদি শুধু কাস্টম নাম দিয়ে ডাকে (যেমন: baby, bby, janu)
             if (!arr) {
                 const replyText = randomReplies[Math.floor(Math.random() * randomReplies.length)];
                 return sendWithLove(api, replyText, event.threadID, event.messageID, (error, info) => {
@@ -260,10 +287,9 @@ module.exports.onChat = async ({ api, event }) => {
                             author: event.senderID
                         });
                     }
-                }, EFFECTS.love);
+                }, "normal", event.senderID);
             }
 
-            // যদি নামের সাথে অন্য কিছু লেখে (যেমন: baby hi)
             const link = await baseApiUrl();
             const res = await axios.get(`${link}/baby?text=${encodeURIComponent(arr)}&senderID=${event.senderID}&font=1`);
             const a = res.data.reply;
@@ -278,9 +304,18 @@ module.exports.onChat = async ({ api, event }) => {
                         a
                     });
                 }
-            }, EFFECTS.avatar_love);
+            }, "random", event.senderID);
         }
     } catch (err) {
         console.error(err);
     }
 };
+                    });
+                }
+            }, "random", event.senderID);
+        }
+    } catch (err) {
+        console.error(err);
+    }
+};
+g
