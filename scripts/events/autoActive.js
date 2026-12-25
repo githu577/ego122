@@ -1,30 +1,7 @@
-const FX = [
-  { id: "love", icon: "❤️" },
-  { id: "fire", icon: "🔥" },
-  { id: "celebration", icon: "🎉" },
-  { id: "gift_wrap", icon: "🎁" },
-  { id: "avatar_love", icon: "🥰" },
-  { id: "avatar_laugh", icon: "😂" },
-  { id: "avatar_angry", icon: "😡" },
-  { id: "avatar_cry", icon: "😭" }
-];
+"use strict";
 
-function getRandomEffect() {
-  return FX[Math.floor(Math.random() * FX.length)];
-}
-
-function sendMessage(api, message, threadID) {
-  return new Promise((resolve, reject) => {
-    api.sendMessage(message, threadID, (err, info) => {
-      if (err) return reject(err);
-      resolve(info);
-    });
-  });
-}
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
+const delay = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
 
 module.exports = {
   config: {
@@ -36,89 +13,90 @@ module.exports = {
 
   onStart: async function ({ api, threadsData }) {
     if (global.egoActiveSent) return;
-    global.egoActiveSent = true;
 
-    const message = ` вσт ᴀᴄтɪᴠᴇ ѕтαтυѕ 
+    console.log("[EGO ACTIVE] Starting...");
+
+    const message = ` вσт ᴀᴄтɪᴠᴇ ѕтαтυѕ
 ╭────────────‣
-├‣ ʙᴏᴛ ɪs ɴᴏᴡ ᴀᴄтɪᴠᴇ 🟢
-├‣ ѕуѕтєм : !
-├‣ ɢʀᴏᴜᴘ : !
+├‣ ʙᴏᴛ ɪs ɴᴏᴡ ᴀᴄᴛɪᴠᴇ 🟢
+├‣ ѕуѕтєм : ᴏɴʟɪɴᴇ
+├‣ ɢʀᴏᴜᴘ : ᴀᴄᴛɪᴠᴇ
 ├‣ ᴛʏᴘᴇ -ʜᴇʟᴘ ғᴏʀ ᴄᴏᴍᴍᴀɴᴅs
 ├‣ ᴏᴡɴᴇʀ : ᴇ ɢᴏ
 ╰────────────◊`;
 
+    const send = (payload, id) =>
+      new Promise((resolve, reject) => {
+        api.sendMessage(payload, id, err => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+
     try {
+      await delay(10000);
+
       const threads = await threadsData.getAll();
 
-      let count = 0;
-      let effectCount = 0;
-      let normalCount = 0;
-      let failedCount = 0;
+      console.log(
+        `[EGO ACTIVE] Threads found: ${threads.length}`
+      );
 
-      console.log("━━━━━━━━━━━━━━━━━━━━━━━━");
-      console.log(" EGO AUTO ACTIVE v2.0");
-      console.log(" ALL 8 EFFECTS LOADED");
-      console.log("━━━━━━━━━━━━━━━━━━━━━━━━");
+      let success = 0;
+      let failed = 0;
 
       for (const thread of threads) {
-        if (thread.isGroup !== true) continue;
+        const id = thread.threadID || thread.threadId;
 
-        const threadID = thread.threadID;
-        const fx = getRandomEffect();
-
-        try {
-          await sendMessage(api, {
-            body: message,
-            effect: fx.id
-          }, threadID);
-
-          count++;
-          effectCount++;
-
+        if (!id || thread.isGroup !== true) {
           console.log(
-            `[EGO FX] ${fx.icon} ${fx.id} | ${threadID}`
+            `[EGO ACTIVE] Skipped: ${id}`
           );
-
-        } catch (effectError) {
-
-          console.log(
-            `[EGO FX] ${fx.id} unavailable | Trying normal message`
-          );
-
-          try {
-            await sendMessage(api, message, threadID);
-
-            count++;
-            normalCount++;
-
-            console.log(
-              `[EGO NORMAL] Sent to ${threadID}`
-            );
-
-          } catch (normalError) {
-            failedCount++;
-
-            console.log(
-              `[EGO FAILED] ${threadID} | ${normalError.message || normalError}`
-            );
-          }
+          continue;
         }
 
-        await sleep(5000);
+        try {
+          try {
+            await send({
+              body: message,
+              effect: "avatar_love"
+            }, id);
+          } catch (effectError) {
+            console.log(
+              "[EGO ACTIVE] Effect failed, trying normal message"
+            );
+
+            await send(message, id);
+          }
+
+          success++;
+
+          console.log(
+            `[EGO ACTIVE] Sent: ${id}`
+          );
+
+        } catch (err) {
+          failed++;
+
+          console.log(
+            `[EGO ACTIVE] Failed: ${id} | ${err.message || err}`
+          );
+        }
+
+        await delay(5000);
       }
 
-      console.log("━━━━━━━━━━━━━━━━━━━━━━━━");
-      console.log(`[EGO ACTIVE] Total Sent: ${count}`);
-      console.log(`[EGO FX] Effect Sent: ${effectCount}`);
-      console.log(`[EGO NORMAL] Normal Sent: ${normalCount}`);
-      console.log(`[EGO FAILED] Failed: ${failedCount}`);
-      console.log("━━━━━━━━━━━━━━━━━━━━━━━━");
+      console.log(
+        `[EGO ACTIVE] Success: ${success} | Failed: ${failed}`
+      );
+
+      if (success > 0) {
+        global.egoActiveSent = true;
+      }
 
     } catch (err) {
-      global.egoActiveSent = false;
-
       console.log(
-        "[EGO ACTIVE] Error:",
+        "[EGO ACTIVE] ERROR:",
         err.message || err
       );
     }
