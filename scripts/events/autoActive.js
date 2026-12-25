@@ -3,10 +3,21 @@
 const delay = ms =>
   new Promise(resolve => setTimeout(resolve, ms));
 
+const FX = [
+  { id: "love", icon: "❤️" },
+  { id: "fire", icon: "🔥" },
+  { id: "celebration", icon: "🎉" },
+  { id: "gift_wrap", icon: "🎁" },
+  { id: "avatar_love", icon: "🥰", solo: true },
+  { id: "avatar_laugh", icon: "😂", solo: true },
+  { id: "avatar_angry", icon: "😡", solo: true },
+  { id: "avatar_cry", icon: "😭", solo: true }
+];
+
 module.exports = {
   config: {
     name: "autoActive",
-    version: "2.0",
+    version: "2.2",
     author: "EGO",
     category: "system"
   },
@@ -14,7 +25,9 @@ module.exports = {
   onStart: async function ({ api, threadsData }) {
     if (global.egoActiveSent) return;
 
-    console.log("[EGO ACTIVE] Starting...");
+    console.log(
+      "[EGO ACTIVE] Waiting 5 seconds..."
+    );
 
     const message = ` вσт ᴀᴄтɪᴠᴇ ѕтαтυѕ
 ╭────────────‣
@@ -34,69 +47,82 @@ module.exports = {
       });
 
     try {
-      await delay(10000);
+      // Bot RUN এর ৫ সেকেন্ড পর
+      await delay(5000);
 
       const threads = await threadsData.getAll();
 
       console.log(
-        `[EGO ACTIVE] Threads found: ${threads.length}`
+        `[EGO ACTIVE] Threads: ${threads.length}`
       );
 
       let success = 0;
-      let failed = 0;
+      let fxIndex = 0;
 
       for (const thread of threads) {
-        const id = thread.threadID || thread.threadId;
+        const id =
+          thread.threadID ||
+          thread.threadId;
 
         if (!id || thread.isGroup !== true) {
-          console.log(
-            `[EGO ACTIVE] Skipped: ${id}`
-          );
           continue;
         }
 
-        try {
-          try {
-            await send({
-              body: message,
-              effect: "avatar_love"
-            }, id);
-          } catch (effectError) {
-            console.log(
-              "[EGO ACTIVE] Effect failed, trying normal message"
-            );
+        // র‍্যান্ডম effect চাইলে নিচের লাইন ব্যবহার করো:
+        // const fx = FX[Math.floor(Math.random() * FX.length)];
+        // সিরিয়ালি (round-robin) চাইলে:
+        const fx = FX[fxIndex % FX.length];
+        fxIndex++;
 
-            await send(message, id);
+        try {
+          if (fx.solo) {
+            try {
+              await send({
+                body: fx.icon,
+                effect: fx.id
+              }, id);
+            } catch {
+              await send(fx.icon, id);
+            }
+          } else {
+            try {
+              await send({
+                body: message,
+                effect: fx.id
+              }, id);
+            } catch {
+              await send(message, id);
+            }
           }
 
           success++;
 
           console.log(
-            `[EGO ACTIVE] Sent: ${id}`
+            `[EGO ACTIVE] Sent: ${id} (FX: ${fx.id})`
           );
 
         } catch (err) {
-          failed++;
-
           console.log(
-            `[EGO ACTIVE] Failed: ${id} | ${err.message || err}`
+            `[EGO ACTIVE] Failed: ${id}`,
+            err.message || err
           );
         }
 
-        await delay(5000);
+        // পরবর্তী গ্রুপের জন্য ছোট বিরতি
+        await delay(1000);
       }
-
-      console.log(
-        `[EGO ACTIVE] Success: ${success} | Failed: ${failed}`
-      );
 
       if (success > 0) {
         global.egoActiveSent = true;
       }
 
+      console.log(
+        `[EGO ACTIVE] Total Sent: ${success}`
+      );
+
     } catch (err) {
       console.log(
-        "[EGO ACTIVE] ERROR:",
+        "[EGO ACTIVE] Error:",
         err.message || err
       );
     }
