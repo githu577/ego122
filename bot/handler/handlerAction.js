@@ -1,105 +1,127 @@
 const createFuncMessage = global.utils.message;
 const handlerCheckDB = require("./handlerCheckData.js");
+const stats = require("../stats.js");
 
-module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, usersData, threadsData, dashBoardData, globalData) => {
-	const handlerEvents = require("./handlerEvents.js")(
-		api,
-		threadModel,
-		userModel,
-		dashBoardModel,
-		globalModel,
-		usersData,
-		threadsData,
-		dashBoardData,
-		globalData
-	);
+module.exports = (
+  api,
+  threadModel,
+  userModel,
+  dashBoardModel,
+  globalModel,
+  usersData,
+  threadsData,
+  dashBoardData,
+  globalData
+) => {
+  const handlerEvents = require(
+    process.env.NODE_ENV == "development"
+      ? "./handlerEvents.dev.js"
+      : "./handlerEvents.js"
+  )(
+    api,
+    threadModel,
+    userModel,
+    dashBoardModel,
+    globalModel,
+    usersData,
+    threadsData,
+    dashBoardData,
+    globalData
+  );
 
-	return async function (event) {
-		try {
-			if (
-				global.GoatBot.config.antiInbox == true &&
-				(
-					event.senderID == event.threadID ||
-					event.userID == event.senderID ||
-					event.isGroup == false
-				)
-			) return;
+  return async function (event) {
+    // Runtime counters + listener-health signal (bot/stats.js,
+    // bot/health.js). Counted before any filtering so silence really
+    // means "nothing arrived", not "everything was filtered out".
+    try { stats.recordEvent(event); } catch {}
+    // DEBUG (2026-12-18 no-reply diagnosis): log every event reaching handler
+    try {
+      console.log(`[DEBUG-EVENT] type=${event.type} threadID=${event.threadID} senderID=${event.senderID || event.userID || event.author} isGroup=${event.isGroup} isE2EE=${!!event.isE2EE} body=${JSON.stringify(String(event.body || "").slice(0, 60))}`);
+    } catch {}
+    // ✅ Anti-Inbox Protection (E2EE messages are never normal inbox spam)
+    if (
+      !event.isE2EE &&
+      global.GoatBot.config.antiInbox == true &&
+      (event.senderID == event.threadID ||
+        event.userID == event.senderID ||
+        event.isGroup == false) &&
+      (event.senderID || event.userID || event.isGroup == false)
+    )
+      return;
 
-			const message = createFuncMessage(api, event);
+    const message = createFuncMessage(api, event);
+    await handlerCheckDB(usersData, threadsData, event);
 
-			await handlerCheckDB(usersData, threadsData, event);
+    const handlerChat = await handlerEvents(event, message);
+    if (!handlerChat) return;
 
-			const handlerChat = await handlerEvents(event, message);
-			if (!handlerChat) return;
+    const {
+      onAnyEvent,
+      onFirstChat,
+      onStart,
+      onChat,
+      onReply,
+      onEvent,
+      handlerEvent,
+      onReaction,
+      typ,
+      presence,
+      read_receipt
+    } = handlerChat;
 
-			const {
-				onAnyEvent,
-				onFirstChat,
-				onStart,
-				onChat,
-				onReply,
-				onEvent,
-				handlerEvent,
-				onReaction,
-				typ,
-				presence,
-				read_receipt
-			} = handlerChat;
+    onAnyEvent();
 
-			if (onAnyEvent) await onAnyEvent();
+    switch (event.type) {
+      case "message":
+      case "message_reply":
+      case "message_unsend":
+        onFirstChat();
+        onChat();
+        onStart();
+        onReply();
+        break;
 
-			switch (event.type) {
-				case "message":
-				case "message_reply":
+      case "event":
+        handlerEvent();
+        onEvent();
+        break;
 
-					// AUTO TYPING: COMMAND ONLY, BEFORE REPLY
-					if (
-						event.type === "message" &&
-						event.isGroup === true &&
-						typeof event.body === "string" &&
-						typeof global.GoatBot.config.prefix === "string" &&
-						event.body.startsWith(global.GoatBot.config.prefix) &&
-						typ
-					) {
-						await typ();
-						await new Promise(resolve => setTimeout(resolve, 2000));
-					}
+      case "message_reaction":
+        onReaction();
 
-					if (onFirstChat) await onFirstChat();
-					if (onChat) await onChat();
-					if (onStart) await onStart();
-					if (onReply) await onReply();
-					break;
+        // 💣 React-Unsend System
+        try {
+          const cfg = global.GoatBot.config.reactUnsend || {};
+          const adminIDs = global.GoatBot.config.adminBot || [];
+          const isAdmin = adminIDs.includes(event.userID || event.senderID);
 
-				case "message_unsend":
-					if (onFirstChat) await onFirstChat();
-					if (onChat) await onChat();
-					break;
+          if (
+            cfg.enable &&
+            cfg.emojis?.includes(event.reaction) &&
+            (!cfg.onlyAdmin || isAdmin)
+          ) {
+            await api.unsendMessage(event.messageID);
+          }
+        } catch (err) {
+          console.error("❌ React-Unsend Error:", err);
+        }
 
-				case "event":
-					if (handlerEvent) await handlerEvent();
-					if (onEvent) await onEvent();
-					break;
+        break;
 
-				case "message_reaction":
-					if (onReaction) await onReaction();
-					break;
+      case "typ":
+        typ();
+        break;
 
-				case "typ":
-					if (typ) await typ();
-					break;
+      case "presence":
+        presence();
+        break;
 
-				case "presence":
-					if (presence) await presence();
-					break;
+      case "read_receipt":
+        read_receipt();
+        break;
 
-				case "read_receipt":
-					if (read_receipt) await read_receipt();
-					break;
-			}
-		}
-		catch (error) {
-			console.error("[HANDLER ERROR]", error);
-		}
-	};
+      default:
+        break;
+    }
+  };
 };
