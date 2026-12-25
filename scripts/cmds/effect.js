@@ -1,56 +1,119 @@
+"use strict";
+
+const FX = [
+	{ id: "love", icon: "❤️", label: "ʟσvє" },
+	{ id: "fire", icon: "🔥", label: "ғιяє" },
+	{ id: "celebration", icon: "🎉", label: "cєʟєвяαтισи" },
+	{ id: "gift_wrap", icon: "🎁", label: "gιғт ωяαρ" },
+	{ id: "avatar_love", icon: "🥰", label: "αvαтαя ʟσvє", solo: true },
+	{ id: "avatar_laugh", icon: "😂", label: "αvαтαя ʟαυɢн", solo: true },
+	{ id: "avatar_angry", icon: "😡", label: "αvαтαя αиɢяу", solo: true },
+	{ id: "avatar_cry", icon: "😭", label: "αvαтαя cяу", solo: true }
+];
+
+function findFx(key) {
+	if (key === "r" || key === "random")
+		return FX[Math.floor(Math.random() * FX.length)];
+
+	return FX[Number(key) - 1] ||
+		FX.find(fx => fx.id === key);
+}
+
+function menu(cmd) {
+	const rows = FX.map(
+		(fx, i) => `├‣ ${i + 1} : ${fx.icon} ${fx.label}`
+	);
+
+	return [
+		"╭─‣ ⚡ ғx ѕтυdισ",
+		...rows,
+		"├‣",
+		"├‣ я : 🎲 яαиdσм",
+		"├‣",
+		`├‣ υѕє : ${cmd} 2 нєʟʟσ`,
+		`├‣ υѕє : ${cmd} r нєʟʟσ`,
+		`├‣ яєρʟу : ${cmd} fire`,
+		"╰────────────◊"
+	].join("\n");
+}
+
 module.exports = {
 	config: {
 		name: "effect",
-		version: "1.0",
-		author: "Neoaz 🐊",
+		aliases: ["fx"],
+		version: "1.1",
+		author: "EryXenX",
 		countDown: 5,
 		role: 0,
 		description: {
-			en: "Send a message with a Messenger effect"
+			en: "Send text with a Messenger effect"
 		},
 		category: "fun",
 		guide: {
-			en: "   {pn} <effect> <message>"
-				+ "\n   {pn} list: show all available effects"
-				+ "\n   Example: {pn} fire hello"
+			en: "{pn} <number | name | r> <text>"
 		}
 	},
 
-	langs: {
-		en: {
-			list: "Available effects:\n%1",
-			missingText: "Please enter the message to send with the effect",
-			unknownEffect: "Unknown effect \"%1\", use {pn} list to view available effects",
-			error: "An error occurred: %1"
-		}
-	},
+	onStart: async function ({
+		api,
+		event,
+		args,
+		commandName
+	}) {
+		const {
+			threadID,
+			messageID,
+			messageReply
+		} = event;
 
-	onStart: async function ({ api, args, event, message, getLang }) {
-		const effectNames = [
-			"love", "gift_wrap", "celebration", "fire", "halloween",
-			"nom_nom_dash", "new_years", "valentines_day", "anti_valentines",
-			"avatar_love", "avatar_anger", "avatar_laugh", "avatar_cry"
-		];
-		if (!args[0] || args[0] == "list")
-			return message.reply(getLang("list", effectNames.join(", ")));
+		const cmd =
+			global.utils.getPrefix(threadID) + commandName;
 
-		const effect = args[0].toLowerCase();
-		if (!effectNames.includes(effect))
-			return message.reply(getLang("unknownEffect", effect));
+		const say = text =>
+			api.sendMessage(text, threadID, messageID);
 
-		const isAvatar = effect.startsWith("avatar_");
-		const body = args.slice(1).join(" ");
-		if (!body && !isAvatar)
-			return message.reply(getLang("missingText"));
+		if (!args.length)
+			return say(menu(cmd));
 
-		api.setMessageReaction("⏳", event.messageID, () => { }, true);
+		const fx = findFx(args[0].toLowerCase());
+
+		if (!fx)
+			return say([
+				"╭─‣ 🚫 єғғєcт єяяσя",
+				"├‣",
+				`├‣ "${args[0]}" иσт ғσυиd`,
+				`├‣ ʟιѕт : ${cmd}`,
+				"╰────────────◊"
+			].join("\n"));
+
+		const text =
+			args.slice(1).join(" ") ||
+			(messageReply && messageReply.body) ||
+			"";
+
+		if (!text && !fx.solo)
+			return say([
+				"╭─‣ ✏️ тєxт яєqυιяєd",
+				"├‣",
+				`├‣ υѕє : ${cmd} ${fx.id} hello`,
+				"╰────────────◊"
+			].join("\n"));
+
 		try {
-			await message.reply({ body: body || " ", effect });
-			api.setMessageReaction("✅", event.messageID, () => { }, true);
-		}
-		catch (err) {
-			api.setMessageReaction("❌", event.messageID, () => { }, true);
-			return message.reply(getLang("error", err.message || JSON.stringify(err)));
+			await api.sendMessage({
+				body: text || " ",
+				effect: fx.id
+			}, threadID);
+
+		} catch (err) {
+			console.error(err);
+
+			return say([
+				"╭─‣ 💥 єғғєcт ғαιʟєd",
+				"├‣",
+				"├‣ тяу αɢαιи ʟαтєя",
+				"╰────────────◊"
+			].join("\n"));
 		}
 	}
 };
