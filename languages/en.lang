@@ -95,7 +95,6 @@ handlerEvents.onlyAdminBox=⚠️ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ ᴍ�
 handlerEvents.onlyAdminBot=❌ ʙᴏᴛ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ • ᴇɢᴏ
 handlerEvents.commandNotFound=❌ ᴜɴᴋɴᴏᴡɴ ᴄᴍᴅ '%1' — ᴛʏᴘᴇ %2help
 handlerEvents.commandNotFound2=❌ ᴜɴᴋɴᴏᴡɴ ᴄᴍᴅ — ᴛʏᴘᴇ %1help
-handlerEvents.commandSyntaxError=⚠️ ᴡʀᴏɴɢ ꜱʏɴᴛᴀx — ᴛʏᴘᴇ %1help %2
 handlerEvents.onlyAdmin=❌ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ ꜰᴏʀ '%1' • ᴇɢᴏ
 handlerEvents.onlyAdminToUseOnReply=❌ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ ᴛᴏ ʀᴇᴘʟʏ '%1' • ᴇɢᴏ
 handlerEvents.onlyAdminToUseOnReaction=❌ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ ᴛᴏ ʀᴇᴀᴄᴛ '%1' • ᴇɢᴏ
